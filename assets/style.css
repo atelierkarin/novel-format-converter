@@ -1,0 +1,14 @@
+﻿:root { color-scheme: light; font-family: system-ui, sans-serif; color: #202633; background: #f5f7fa; }
+body { margin: 0; }
+main { max-width: 1200px; padding: 1.5rem; margin: auto; }
+h1 { font-size: 1.7rem; } h2 { font-size: 1.1rem; }
+.formats, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: 1rem 0; }
+.panes { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.panes label { display: flex; flex-direction: column; gap: .4rem; font-weight: 600; }
+textarea { box-sizing: border-box; width: 100%; min-height: 22rem; resize: vertical; padding: .75rem; font: 1rem/1.6 sans-serif; }
+button, select, input, textarea { border: 1px solid #8590a1; border-radius: .3rem; }
+button, select, input { padding: .5rem; font-size: 1rem; }
+button { cursor: pointer; background: white; } button:disabled { cursor: default; opacity: .5; }
+button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 3px solid #1767bb; outline-offset: 2px; }
+details { margin-top: 1rem; } details label { display: block; margin: .7rem 0; } #diagnostics li { margin: .4rem 0; }
+@media (max-width: 700px) { .panes { grid-template-columns: 1fr; } textarea { min-height: 14rem; } }

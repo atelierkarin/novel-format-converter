@@ -1,0 +1,33 @@
+﻿<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Novel Format Converter</title>
+  <link rel="stylesheet" href="./assets/style.css">
+  <script type="module" src="./src/app.js"></script>
+</head>
+<body>
+<main>
+  <h1>Novel Format Converter</h1>
+  <p>原稿をブラウザ内で変換します。原稿は外部に送信・保存されません。</p>
+  <div class="formats">
+    <label>入力 <select id="source"><option value="pixiv">Pixiv</option><option value="kakuyomu">カクヨム</option></select></label>
+    <button id="swap" type="button" aria-label="変換方向を切り替え">⇄</button>
+    <label>出力 <select id="target"><option value="kakuyomu">カクヨム</option><option value="pixiv">Pixiv</option></select></label>
+  </div>
+  <div class="panes">
+    <label for="input">原稿入力<textarea id="input" spellcheck="false"></textarea></label>
+    <label for="output">変換結果<textarea id="output" readonly spellcheck="false"></textarea></label>
+  </div>
+  <div class="actions"><button id="convert" type="button">変換する</button><button id="clear" type="button">クリア</button><button id="copy" type="button" disabled>結果をコピー</button></div>
+  <p id="status" role="status" aria-live="polite">原稿を入力して変換してください。</p>
+  <section aria-labelledby="diagnostics-title"><h2 id="diagnostics-title">診断</h2><ul id="diagnostics"></ul></section>
+  <details><summary>詳細設定（Pixiv → カクヨム）</summary>
+    <label>改ページ <select id="page-break"><option value="keep">保持して警告</option><option value="blank">空行に置換</option><option value="separator">区切り文字に置換</option></select></label>
+    <label>区切り文字 <input id="separator" value="＊　＊　＊"></label>
+    <label>章見出し <select id="chapter"><option value="keep">保持して警告</option><option value="text">本文に置換</option></select></label>
+  </details>
+</main>
+</body>
+</html>
