@@ -23,6 +23,22 @@
   <div class="actions"><button id="convert" type="button">変換する</button><button id="clear" type="button">クリア</button><button id="copy" type="button" disabled>結果をコピー</button></div>
   <p id="status" role="status" aria-live="polite">原稿を入力して変換してください。</p>
   <section aria-labelledby="diagnostics-title"><h2 id="diagnostics-title">診断</h2><ul id="diagnostics"></ul></section>
+  <section class="auto-ruby" aria-labelledby="auto-ruby-title">
+    <h2 id="auto-ruby-title">自動ルビ</h2>
+    <p>候補の読みを確認してから適用してください。同梱の級データは公式配当を保証しません。</p>
+    <div class="ruby-settings">
+      <label>級データを変更（JSON・任意） <input id="ruby-levels" type="file" accept=".json,application/json"></label>
+      <label>独自辞書（JSON・任意） <input id="ruby-dictionary" type="file" accept=".json,application/json"></label>
+      <label>対象級 <select id="ruby-threshold"><option value="pre1">準1級以上</option><option value="1">1級のみ</option><option value="2">2級以上</option><option value="pre2">準2級以上</option><option value="3">3級以上</option><option value="4">4級以上</option></select></label>
+      <label><input id="ruby-first" type="checkbox" checked> 初出のみ自動選択</label>
+      <label><input id="ruby-unknown" type="checkbox" checked> 級未登録の候補を表示</label>
+    </div>
+    <div class="actions"><button id="ruby-analyze" type="button">ルビ候補を抽出</button><button id="ruby-cancel" type="button" disabled>キャンセル</button><button id="ruby-select" type="button" disabled>正常候補を選択</button><button id="ruby-apply" type="button" disabled>選択した候補を適用</button></div>
+    <p id="ruby-status" role="status" aria-live="polite">「ルビ候補を抽出」を押してください。</p>
+    <div id="ruby-hidden" aria-label="非表示にした表記"></div>
+    <div id="ruby-candidates"></div>
+    <div class="actions"><button id="ruby-prev" type="button" disabled>前へ</button><span id="ruby-page"></span><button id="ruby-next" type="button" disabled>次へ</button></div>
+  </section>
   <details><summary>詳細設定（Pixiv → カクヨム）</summary>
     <label>改ページ <select id="page-break"><option value="keep">保持して警告</option><option value="blank">空行に置換</option><option value="separator">区切り文字に置換</option></select></label>
     <label>区切り文字 <input id="separator" value="＊　＊　＊"></label>

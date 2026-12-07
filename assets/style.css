@@ -11,4 +11,20 @@ button, select, input { padding: .5rem; font-size: 1rem; }
 button { cursor: pointer; background: white; } button:disabled { cursor: default; opacity: .5; }
 button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 3px solid #1767bb; outline-offset: 2px; }
 details { margin-top: 1rem; } details label { display: block; margin: .7rem 0; } #diagnostics li { margin: .4rem 0; }
+.auto-ruby { margin-top: 2rem; border-top: 1px solid #c7ced8; }
+.ruby-settings { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; }
+.ruby-settings label { display: inline-flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.ruby-candidate { border: 1px solid #c7ced8; border-radius: .3rem; padding: .7rem; margin: .5rem 0; background: white; overflow-wrap: anywhere; }
+.ruby-candidate-controls { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
+.ruby-candidate-controls label { display: inline-flex; align-items: center; gap: .4rem; }
+.ruby-candidate-controls input[type="text"] { min-width: 0; width: 11rem; max-width: 100%; }
+.ruby-candidate-controls button { margin-left: auto; }
+.ruby-candidate p { margin: .5rem 0 0; }
+.ruby-candidate-details, .ruby-candidate-context { color: #475468; font-size: .9rem; }
+.ruby-candidate-context { line-height: 1.6; }
+.ruby-candidate-context mark { background: #fff0b3; color: #513c00; font-weight: 700; padding: 0 .1em; }
+.ruby-candidate-warning { color: #854600; font-size: .9rem; }
+#ruby-hidden:not(:empty) { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .75rem 0; }
+#ruby-hidden p { margin: 0; }
+#ruby-hidden button { padding: .3rem .6rem; }
 @media (max-width: 700px) { .panes { grid-template-columns: 1fr; } textarea { min-height: 14rem; } }
