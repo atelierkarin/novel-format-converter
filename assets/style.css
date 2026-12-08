@@ -1,7 +1,7 @@
 ﻿:root { color-scheme: light; font-family: system-ui, sans-serif; color: #202633; background: #f5f7fa; }
 body { margin: 0; }
 main { max-width: 1200px; padding: 1.5rem; margin: auto; }
-h1 { font-size: 1.7rem; } h2 { font-size: 1.1rem; }
+h1 { font-size: 1.7rem; }
 .formats, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: 1rem 0; }
 .panes { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 .panes label { display: flex; flex-direction: column; gap: .4rem; font-weight: 600; }
@@ -10,14 +10,39 @@ button, select, input, textarea { border: 1px solid #8590a1; border-radius: .3re
 button, select, input { padding: .5rem; font-size: 1rem; }
 button { cursor: pointer; background: white; } button:disabled { cursor: default; opacity: .5; }
 button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 3px solid #1767bb; outline-offset: 2px; }
-details { margin-top: 1rem; } details label { display: block; margin: .7rem 0; } #diagnostics li { margin: .4rem 0; }
-.auto-ruby { margin-top: 2rem; border-top: 1px solid #c7ced8; }
+summary { cursor: pointer; }
+#conversion-details { margin-bottom: 1.5rem; }
+#diagnostics:empty, .actions[hidden] { display: none; }
+#diagnostics li { margin: .4rem 0; }
+.conversion-settings { display: flex; flex-wrap: wrap; gap: .75rem; min-width: 0; margin: .75rem 0 0; border: 1px solid #c7ced8; border-radius: .3rem; }
+.conversion-settings label { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; min-width: 0; }
+.conversion-settings input { box-sizing: border-box; max-width: 100%; }
+.tool-tabs { display: flex; gap: .25rem; border-bottom: 1px solid #c7ced8; }
+.tool-tabs button { padding: .65rem 1rem; border: 0; border-bottom: 3px solid transparent; border-radius: .3rem .3rem 0 0; background: transparent; color: inherit; }
+.tool-tabs button[aria-selected="true"] { border-bottom-color: #1767bb; background: #e9f1fb; color: #174b85; font-weight: 600; }
+.tool-panel { padding: 0 .75rem .75rem; border: 1px solid #c7ced8; border-top: 0; border-radius: 0 0 .4rem .4rem; background: white; }
+.tool-panel > .formats { margin: 0; padding-top: .75rem; }
+.primary-action { border-color: #175da5; background: #175da5; color: white; }
+.panel-settings, #ruby-dictionaries { margin-top: .75rem; }
+.panel-settings p { color: #475468; font-size: .9rem; }
 .ruby-settings { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; }
-.ruby-settings label { display: inline-flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.ruby-settings label { display: inline-flex; align-items: center; gap: .4rem; flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.ruby-settings input[type="file"] { box-sizing: border-box; max-width: 100%; }
+#ruby-status:empty { margin: 0; }
+#ruby-dictionaries { border: 1px solid #c7ced8; border-radius: .3rem; padding: .75rem; }
+#ruby-dictionaries summary { font-weight: 600; }
+#ruby-dictionaries :is(label, select, input) { min-width: 0; max-width: 100%; }
+#ruby-dictionaries :is(select, input) { box-sizing: border-box; }
+.dictionary-controls { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin-top: .85rem; }
+.dictionary-controls label { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: 0; }
+.dictionary-entries { margin: .75rem 0; padding: 0; list-style: none; }
+.dictionary-entries li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .4rem 0; border-bottom: 1px solid #c7ced8; overflow-wrap: anywhere; }
+.dictionary-entries li span { flex: 1 1 12rem; min-width: 0; }
+#ruby-dictionary-status { overflow-wrap: anywhere; }
 .ruby-candidate { border: 1px solid #c7ced8; border-radius: .3rem; padding: .7rem; margin: .5rem 0; background: white; overflow-wrap: anywhere; }
 .ruby-candidate-controls { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
-.ruby-candidate-controls label { display: inline-flex; align-items: center; gap: .4rem; }
-.ruby-candidate-controls input[type="text"] { min-width: 0; width: 11rem; max-width: 100%; }
+.ruby-candidate-controls label { display: inline-flex; align-items: center; gap: .4rem; min-width: 0; max-width: 100%; }
+.ruby-candidate-controls input[type="text"] { box-sizing: border-box; min-width: 0; width: 11rem; }
 .ruby-candidate-controls button { margin-left: auto; }
 .ruby-candidate p { margin: .5rem 0 0; }
 .ruby-candidate-details, .ruby-candidate-context { color: #475468; font-size: .9rem; }

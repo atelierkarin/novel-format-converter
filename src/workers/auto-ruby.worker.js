@@ -1,4 +1,5 @@
 import '../../assets/vendor/kuromoji/build/kuromoji.js';
+import { jukujikun } from '../../assets/data/jukujikun.js';
 import { analyzeRuby } from '../core/auto-ruby.js';
 import { parseKanjiLevels } from '../japanese/kanji-level.js';
 
@@ -30,7 +31,7 @@ self.addEventListener('message', async event => {
     self.postMessage({ requestId, state: 'loading' });
     const [tokenizer, levels] = await Promise.all([getTokenizer(), options.levels ?? getDefaultLevels()]);
     self.postMessage({ requestId, state: 'analyzing' });
-    const result = analyzeRuby(text, source, { ...options, levels }, value => tokenizer.tokenize(value));
+    const result = analyzeRuby(text, source, { ...options, levels, jukujikun: options.includeJukujikun ? jukujikun : [] }, value => tokenizer.tokenize(value));
     self.postMessage({ requestId, state: 'done', result });
   } catch {
     self.postMessage({ requestId, state: 'error', message: '辞書の読込または解析に失敗しました。通常の記法変換は利用できます。' });
