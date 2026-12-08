@@ -14,3 +14,9 @@
 - The source file `漢検漢字辞典漢字.csv` has SHA-256 `e3a3bade7bb738f6e25d2ff14ea4118ed3b18d9cd32f49dd6a90f5eb6d8ef84f`. Its README cites the second edition of 『漢検漢字辞典』 (2014) and 漢字ペディア as references. The included [generated grade table](assets/data/kanji-levels.json) has SHA-256 `fb4c8330a1bd197ba4ad763c3ae35ecba81572dad024b1f526af55f27038bc42`.
 - Run `python scripts/build-kanji-levels.py <source-csv> assets/data/kanji-levels.json` to reproduce the JSON. The script selects unambiguous single-code-point CJK characters and their exclusive grade; entries marked `1/準1級`, `配当外`, conflicting classifications, and image-only entries are omitted instead of being guessed. The resulting file contains 5,533 characters.
 - The classifications are derived from the named dataset, not represented as an official or independently verified list. The source license is a dedication by its authors; its stated references are documented above.
+
+## Jukujikun selection
+
+- [assets/data/jukujikun.js](assets/data/jukujikun.js) contains 16 word and reading pairs selected from the appendix to the Cabinet Notice No. 2 of November 30, 2010. The pairs were transcribed into JavaScript in appendix order. [Agency for Cultural Affairs, Jōyō Kanji Table](https://www.bunka.go.jp/kokugo_nihongo/sisaku/joho/joho/kijun/naikaku/kanji/index.html)
+- Article 13(ii) of Japan's Copyright Act excludes government notices from copyright protection. [Copyright Act](https://laws.e-gov.go.jp/law/345AC0000000048)
+- SHA-256: `e5d2a0c39b858b3f3ac55efb9b55b4328d98309913c1ef15730edd91cba45bc9`.

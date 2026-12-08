@@ -1,11 +1,13 @@
-import { parseUserDictionary } from './japanese/user-dictionary.js';
+import { setupDictionaryManager } from './dictionary-ui.js';
 import { parseKanjiLevels } from './japanese/kanji-level.js';
 import { applyRuby } from './core/auto-ruby.js';
 import { convert } from './core/convert.js';
+import { getConversionOptions } from './conversion-options.js';
 
 const $ = id => document.getElementById(id);
 const PAGE_SIZE = 30;
 const GRADE_NAMES = { pre1: '準1級', pre2: '準2級' };
+const SOURCE_NAMES = { dictionary: '独自辞書', jukujikun: '熟字訓辞書', tokenizer: '形態素解析' };
 const WARNING_NAMES = {
   UNKNOWN_READING: '読みを取得できません。入力してください。',
   UNKNOWN_GRADE: '級が未登録の漢字を含みます。',
@@ -13,14 +15,27 @@ const WARNING_NAMES = {
   ALIGNMENT_AMBIGUOUS: '送り仮名の対応を確認してください。'
 };
 
-export function setupAutoRuby({ input, source, target, publish, invalidateResult }) {
-  let levels = null, dictionary = [], candidates = [], snapshot = null, worker = null, running = false, requestId = 0, page = 0;
+export function setupAutoRuby({ input, publish, invalidateResult }) {
+  let levels = null, candidates = [], snapshot = null, worker = null, running = false, requestId = 0, page = 0;
   const hiddenWords = new Set();
   const status = $('ruby-status'), container = $('ruby-candidates');
+  const source = $('ruby-source'), target = $('ruby-target');
+  const analyze = $('ruby-analyze'), cancel = $('ruby-cancel');
+
+  function setRunning(value) {
+    const restoreFocus = !value && document.activeElement === cancel;
+    running = value;
+    cancel.hidden = cancel.disabled = !value;
+    if (restoreFocus) analyze.focus();
+  }
+
   function invalidate() {
-    requestId++; if (worker && running) { worker.terminate(); worker = null; } running = false;
+    requestId++;
+    if (worker && running) { worker.terminate(); worker = null; }
+    setRunning(false);
     snapshot = null; candidates = []; page = 0; container.replaceChildren();
-    $('ruby-apply').disabled = $('ruby-select').disabled = $('ruby-cancel').disabled = true;
+    $('ruby-apply').disabled = $('ruby-select').disabled = true;
+    $('ruby-review').hidden = $('ruby-pagination').hidden = true;
     $('ruby-prev').disabled = $('ruby-next').disabled = true; $('ruby-page').textContent = '';
   }
   async function loadFile(event, parser, assign) {
@@ -37,8 +52,15 @@ export function setupAutoRuby({ input, source, target, publish, invalidateResult
     finally { event.target.value = ''; }
   }
   $('ruby-levels').addEventListener('change', e => loadFile(e, parseKanjiLevels, value => { levels = value; }));
-  $('ruby-dictionary').addEventListener('change', e => loadFile(e, parseUserDictionary, value => { dictionary = value.entries; }));
-  for (const id of ['ruby-threshold', 'ruby-first', 'ruby-unknown']) $(id).addEventListener('change', () => { invalidate(); invalidateResult(); status.textContent = '設定を変更しました。再解析してください。'; });
+  function settingsChanged() {
+    invalidate();
+    invalidateResult();
+    status.textContent = '設定を変更しました。再解析してください。';
+  }
+  const getDictionary = setupDictionaryManager(settingsChanged);
+  for (const id of ['ruby-source', 'ruby-target', 'ruby-threshold', 'ruby-first', 'ruby-unknown', 'ruby-jukujikun']) {
+    $(id).addEventListener('change', settingsChanged);
+  }
   function render() {
     container.replaceChildren();
     const hidden = $('ruby-hidden');
@@ -84,7 +106,7 @@ export function setupAutoRuby({ input, source, target, publish, invalidateResult
       const line = snapshot.text.slice(0, candidate.start).split('\n').length;
       const column = candidate.start - snapshot.text.lastIndexOf('\n', candidate.start - 1);
       const grade = candidate.grades.map(value => GRADE_NAMES[value] ?? `${value}級`).join('・') || '未登録';
-      details.textContent = `位置：${line}行 ${column}列 / 級：${grade} / 根拠：${candidate.source === 'dictionary' ? '独自辞書' : '形態素解析'}${candidate.repeated ? ' / 初出以降' : ''}`;
+      details.textContent = `位置：${line}行 ${column}列 / 級：${grade} / 根拠：${SOURCE_NAMES[candidate.source]}${candidate.repeated ? ' / 初出以降' : ''}`;
       const emphasis = document.createElement('mark'); emphasis.textContent = candidate.base;
       context.append(document.createTextNode(before), emphasis, document.createTextNode(after));
       controls.append(chooseLabel, readLabel, hide);
@@ -98,43 +120,50 @@ export function setupAutoRuby({ input, source, target, publish, invalidateResult
     }
     $('ruby-page').textContent = `${page + 1} / ${totalPages} ページ（表示 ${visibleCandidates.length}件 / 非表示 ${candidates.length - visibleCandidates.length}件）`;
     $('ruby-prev').disabled = page === 0; $('ruby-next').disabled = page + 1 >= totalPages;
+    $('ruby-pagination').hidden = totalPages <= 1;
   }
   $('ruby-prev').addEventListener('click', () => { page--; render(); });
   $('ruby-next').addEventListener('click', () => { page++; render(); });
   $('ruby-select').addEventListener('click', () => { for (const c of candidates) if (!hiddenWords.has(c.base) && !c.warnings.length && !c.repeated) c.selected = true; invalidateResult(); render(); });
-  $('ruby-cancel').addEventListener('click', () => { invalidate(); status.textContent = '解析をキャンセルしました。'; });
-  $('ruby-analyze').addEventListener('click', () => {
+  cancel.addEventListener('click', () => { invalidate(); status.textContent = '解析をキャンセルしました。'; });
+  analyze.addEventListener('click', () => {
     invalidate();
-    snapshot = { text: input.value, source: source.value, target: target.value };
+    snapshot = { text: input.value, source: source.value, target: target.value || source.value };
     if (!worker) worker = new Worker(new URL('./workers/auto-ruby.worker.js', import.meta.url), { type: 'module' });
-    running = true;
+    setRunning(true);
     status.textContent = '解析を準備しています。';
     const id = requestId;
-    $('ruby-cancel').disabled = false;
     worker.onmessage = event => {
       if (id !== requestId || event.data.requestId !== id) return;
       const { state, result, message } = event.data;
       if (state === 'loading') status.textContent = '形態素辞書を読み込んでいます。';
       if (state === 'analyzing') status.textContent = '候補を解析しています。';
-      if (state === 'error') { running = false; $('ruby-cancel').disabled = true; status.textContent = message; }
+      if (state === 'error') { setRunning(false); status.textContent = message; }
       if (state === 'done') {
-        running = false; candidates = result.candidates; $('ruby-cancel').disabled = true;
-        $('ruby-apply').disabled = $('ruby-select').disabled = !candidates.length;
+        setRunning(false); candidates = result.candidates;
+        $('ruby-apply').disabled = $('ruby-select').disabled = $('ruby-review').hidden = !candidates.length;
         status.textContent = `候補 ${candidates.length}件 / 解析警告 ${result.warnings.length}件。読みを確認してください。`; render();
       }
     };
-    worker.onerror = () => { if (id === requestId) { running = false; worker.terminate(); worker = null; $('ruby-cancel').disabled = true; status.textContent = '解析器の起動に失敗しました。通常の変換は利用できます。'; } };
-    worker.postMessage({ requestId: id, text: snapshot.text, source: snapshot.source, options: { levels, dictionary, threshold: $('ruby-threshold').value, firstOnly: $('ruby-first').checked, includeUnknown: $('ruby-unknown').checked } });
+    worker.onerror = () => { if (id === requestId) { setRunning(false); worker.terminate(); worker = null; status.textContent = '解析器の起動に失敗しました。通常の変換は利用できます。'; } };
+    worker.postMessage({
+      requestId: id, text: snapshot.text, source: snapshot.source,
+      options: {
+        levels, dictionary: getDictionary(), threshold: $('ruby-threshold').value,
+        firstOnly: $('ruby-first').checked, includeUnknown: $('ruby-unknown').checked,
+        includeJukujikun: $('ruby-jukujikun').checked
+      }
+    });
   });
   $('ruby-apply').addEventListener('click', () => {
-    if (!snapshot || snapshot.source !== source.value || snapshot.target !== target.value) return;
+    if (!snapshot || snapshot.source !== source.value || snapshot.target !== (target.value || source.value)) return;
     try {
       const applied = applyRuby(input.value, snapshot.text, snapshot.source, candidates.filter(c => !hiddenWords.has(c.base)));
-      const result = convert(applied.text, snapshot.source, snapshot.target, { pageBreak: $('page-break').value, pageBreakText: $('separator').value, chapter: $('chapter').value });
+      const result = convert(applied.text, snapshot.source, snapshot.target, getConversionOptions());
       const warnings = candidates.filter(c => c.warnings.length).length;
       const message = `適用 ${applied.applied}件 / 除外 ${candidates.length - applied.applied}件 / 候補警告 ${warnings}件 / 変換診断 ${result.diagnostics.length}件`;
-      publish(result, message); status.textContent = message;
+      publish(result, message, snapshot.source, snapshot.target); status.textContent = message;
     } catch (error) { status.textContent = `適用できません: ${error.message}`; }
   });
-  return invalidate;
+  return () => { invalidate(); status.textContent = ''; };
 }

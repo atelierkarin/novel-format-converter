@@ -27,6 +27,37 @@ test('辞書は形態素の境界で最長一致し、除外を優先する', ()
   assert.equal(candidates[0].source, 'dictionary');
 });
 
+test('除外語は途中から重なるルビ登録にも優先し、熟字訓は作者の読みを上書きしない', () => {
+  const dictionary = [
+    { surface: '咆哮鬱', reading: 'ほうこううつ', action: 'ruby' },
+    { surface: '鬱', reading: '', action: 'exclude' },
+    { surface: '時雨', reading: 'シグレ', action: 'ruby' }
+  ];
+  const jukujikun = [
+    { surface: '時雨', reading: 'しぐれ', action: 'ruby' },
+    { surface: '五月雨', reading: 'さみだれ', action: 'ruby' }
+  ];
+  const text = '[[rb:時雨 > しぐれ]]咆哮鬱 時雨 五月雨 《《五月雨》》';
+  const words = raw => Array.from(raw.matchAll(/咆哮|鬱|時雨|五月|雨|\S/gu), match => ({
+    surface_form: match[0], reading: lexicon.get(match[0]), word_type: 'KNOWN'
+  }));
+  const input = text.replace('《《五月雨》》', '[[emphasismark:五月雨>﹅]]');
+  const { candidates } = analyzeRuby(input, 'pixiv', { ...options, dictionary, jukujikun }, words);
+  assert.deepEqual(candidates.map(c => [c.base, c.reading, c.source, c.repeated]), [
+    ['咆哮', 'ほうこう', 'tokenizer', false],
+    ['時雨', 'シグレ', 'dictionary', true],
+    ['五月雨', 'さみだれ', 'jukujikun', false]
+  ]);
+  for (const candidate of candidates) assert.equal(input.slice(candidate.start, candidate.end), candidate.base);
+});
+
+test('熟字訓は語中で部分一致せず、辞書による候補は改行をまたがない', () => {
+  const jukujikun = [{ surface: '時雨', reading: 'しぐれ', action: 'ruby' }];
+  const words = raw => [{ surface_form: raw, reading: 'フメイ', word_type: 'KNOWN' }];
+  const result = analyzeRuby('春時雨\r\n時\n雨', 'kakuyomu', { ...options, jukujikun, includeUnknown: false }, words);
+  assert.deepEqual(result.candidates, []);
+});
+
 test('形態素が原文と一致しないときは黙って範囲を推測しない', () => {
   const result = analyzeRuby('咆哮', 'pixiv', options, () => [{ surface_form: '別語', reading: 'ベツゴ', word_type: 'KNOWN' }]);
   assert.equal(result.candidates.length, 0);
