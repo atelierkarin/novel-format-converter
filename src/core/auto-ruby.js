@@ -3,6 +3,19 @@ import { parseKakuyomu } from '../formats/kakuyomu.js';
 import { validate } from './validate.js';
 import { classifyKanji } from '../japanese/kanji-level.js';
 import { alignRuby, toHiragana } from '../japanese/ruby-alignment.js';
+import { novelReading, novelWordReason, readingComparisonKey } from '../japanese/novel-ruby.js?v=1.3-preview.2';
+import { chapterAt, chapterStarts } from './ruby-chapters.js';
+
+function parseSource(text, source) {
+  if (source === 'pixiv') return parsePixiv(text);
+  if (source === 'kakuyomu') return parseKakuyomu(text);
+  throw new RangeError('不明な入力形式です。');
+}
+
+function readingKey(chapter, base, reading) {
+  const normalized = chapter ? readingComparisonKey(reading ?? '') : toHiragana(reading ?? '');
+  return `${chapter}\u0000${base}\u0000${normalized}`;
+}
 
 function indexDictionary(entries) {
   const index = new Map();
@@ -63,13 +76,18 @@ function matchDictionaries(raw, units, exclusions, dictionaries) {
 
 /** Analyze source text using an injected morphological tokenizer. */
 export function analyzeRuby(text, source, options, tokenize) {
-  if (!['pixiv', 'kakuyomu'].includes(source)) throw new RangeError('不明な入力形式です。');
-  const tokens = source === 'pixiv' ? parsePixiv(text) : parseKakuyomu(text);
+  const tokens = parseSource(text, source);
+  const novel = options.mode === 'novel' ? options.novel ?? {} : null;
+  const novelThreshold = options.novelThreshold ?? 'pre2';
+  const unrestricted = novelThreshold === 'none';
+  const threshold = novel ? (unrestricted ? '10' : novelThreshold) : options.threshold;
+  const chapters = novel ? chapterStarts(text, tokens, options.chapterLines) : null;
   const candidates = [], warnings = [], seen = new Set();
   const dictionary = options.dictionary ?? [];
   const exclusions = indexDictionary(dictionary.filter(entry => entry.action === 'exclude'));
   const dictionaries = [
     [indexDictionary(dictionary.filter(entry => entry.action === 'ruby')), 'dictionary'],
+    [indexDictionary(novel?.glossary ?? []), 'glossary'],
     [indexDictionary(options.jukujikun ?? []), 'jukujikun']
   ];
   const hasDictionaries = exclusions.size || dictionaries.some(([index]) => index.size);
@@ -84,11 +102,16 @@ export function analyzeRuby(text, source, options, tokenize) {
     } else groups.push({ protected: true });
   }
   for (const group of groups) {
-    if (group.ruby) { const key = `${group.ruby.base}\u0000${toHiragana(group.ruby.reading)}`; seen.add(key); continue; }
+    if (group.ruby) {
+      const chapter = chapters ? chapterAt(chapters, group.ruby.start) : 0;
+      seen.add(readingKey(chapter, group.ruby.base, group.ruby.reading));
+      continue;
+    }
     if (group.protected) continue;
     const lines = group.text.matchAll(/[^\r\n]+/g);
     for (const line of lines) {
       const raw = line[0], origin = group.start + line.index;
+      const chapter = chapters ? chapterAt(chapters, origin) : 0;
       const units = []; let cursor = 0, mismatch = false;
       for (const word of tokenize(raw)) {
         const surface = word.surface_form;
@@ -107,19 +130,35 @@ export function analyzeRuby(text, source, options, tokenize) {
         if (matched && !matched.entry) continue;
         const entry = matched?.entry;
         const surface = entry?.surface ?? unit.surface_form;
-        let reading = entry?.reading ?? unit.reading;
         const sourceType = matched?.sourceType ?? 'tokenizer';
-        const grade = classifyKanji(surface, options.levels, options.threshold);
+        const grade = classifyKanji(surface, options.levels, threshold);
+        const start = origin + unit.start;
+        if (novel) {
+          const reason = entry ? { source: entry.reason ?? sourceType } : novelWordReason(unit, grade, novel, unrestricted);
+          if (!reason) continue;
+          const { base, reading: proposed, warnings: problems, readingSources, readingAlternatives } =
+            novelReading(surface, unit, entry, reason.source, novel, surface === unit.surface_form);
+          const end = start + base.length;
+          const key = proposed === null ? null : readingKey(chapter, base, proposed);
+          const repeated = Boolean(options.firstOnly && key && seen.has(key));
+          candidates.push({
+            id: `${start}:${end}`, start, end, base, reading: proposed, grades: grade.grades,
+            ...reason, chapter, readingSources, readingAlternatives, warnings: problems, repeated,
+            selected: problems.length === 0 && !repeated
+          });
+          if (key) seen.add(key);
+          continue;
+        }
         if (entry || grade.matches || (options.includeUnknown && grade.unknown.length)) {
+          let reading = entry?.reading ?? unit.reading;
           const problems = [];
           if (!reading || (!entry && (reading === '*' || unit.word_type === 'UNKNOWN'))) { reading = null; problems.push('UNKNOWN_READING'); }
           if (grade.unknown.length) problems.push('UNKNOWN_GRADE');
           if (unit.pos_detail_1 === '固有名詞') problems.push('PROPER_NOUN');
           const aligned = reading && !entry ? alignRuby(surface, reading) : { base: surface, reading, ambiguous: false };
           if (aligned.ambiguous) problems.push('ALIGNMENT_AMBIGUOUS');
-          const key = `${aligned.base}\u0000${aligned.reading === null ? '' : toHiragana(aligned.reading)}`;
+          const key = readingKey(chapter, aligned.base, aligned.reading);
           const repeated = Boolean(options.firstOnly && seen.has(key));
-          const start = origin + unit.start;
           candidates.push({ id: `${start}:${start + aligned.base.length}`, start, end: start + aligned.base.length, base: aligned.base, reading: aligned.reading, grades: grade.grades, source: sourceType, warnings: problems, repeated, selected: problems.length === 0 && !repeated });
           seen.add(key);
         }
@@ -129,11 +168,44 @@ export function analyzeRuby(text, source, options, tokenize) {
   return { candidates, warnings };
 }
 
+function chapterOccurrences(text, tokens, options) {
+  const chapters = chapterStarts(text, tokens, options.chapterLines);
+  const existing = new Map();
+  for (const token of tokens) {
+    if (token.kind !== 'ruby') continue;
+    const key = readingKey(chapterAt(chapters, token.start), token.base, token.reading);
+    if (!existing.has(key)) existing.set(key, token.start);
+  }
+  const keyOf = candidate => readingKey(chapterAt(chapters, candidate.start), candidate.base, candidate.reading);
+  return { existing, keyOf };
+}
+
+export function selectNormalRubyCandidates(text, source, candidates, options) {
+  const firstInChapter = options.mode === 'novel' && options.firstOnly;
+  if (!firstInChapter) {
+    for (const candidate of candidates) {
+      const selectable = options.mode === 'novel' ? candidate.reading?.trim() : !candidate.repeated;
+      if (!candidate.warnings.length && selectable) candidate.selected = true;
+    }
+    return;
+  }
+  const { existing, keyOf } = chapterOccurrences(text, parseSource(text, source), options);
+  const selectedKeys = new Set(candidates.filter(candidate => candidate.selected && candidate.reading).map(keyOf));
+  for (const candidate of candidates) {
+    if (candidate.selected || candidate.warnings.length || !candidate.reading?.trim()) continue;
+    const key = keyOf(candidate);
+    if (selectedKeys.has(key) || (existing.get(key) ?? Infinity) < candidate.start) continue;
+    candidate.selected = true;
+    selectedKeys.add(key);
+  }
+}
+
 /** Apply reviewed ranges to their unchanged source snapshot, in source notation. */
-export function applyRuby(text, snapshot, source, candidates) {
+export function applyRuby(text, snapshot, source, candidates, options = {}) {
   if (text !== snapshot) throw new Error('原稿が変更されています。再解析してください。');
-  if (!['pixiv', 'kakuyomu'].includes(source)) throw new RangeError('不明な入力形式です。');
-  const tokens = source === 'pixiv' ? parsePixiv(text) : parseKakuyomu(text);
+  const tokens = parseSource(text, source);
+  const chapterLimit = options.mode === 'novel' && options.firstOnly ? chapterOccurrences(text, tokens, options) : null;
+  const selectedKeys = new Set();
   const ranges = [];
   for (const token of tokens) {
     if (token.kind !== 'text' || token.value !== undefined) continue;
@@ -151,6 +223,16 @@ export function applyRuby(text, snapshot, source, candidates) {
     if (!ranges.some(range => start >= range.start && end <= range.end)) throw new Error('保護された範囲には適用できません。');
     if (typeof reading !== 'string' || !reading.trim() || reading !== reading.trim() || base !== base.trim() || /[\u0000-\u001f\u007f-\u009f\[\]《》｜|<>]/u.test(reading) || /[\u0000-\u001f\u007f-\u009f\[\]《》｜|<>]/u.test(base)) throw new Error('親文字または読みが不正です。');
     if (validate({ kind: 'ruby', base, reading })) throw new Error('ルビの文字数制限を超えています。');
+    if (chapterLimit) {
+      const key = chapterLimit.keyOf(candidate);
+      const afterExisting = (chapterLimit.existing.get(key) ?? Infinity) < start;
+      if (afterExisting || selectedKeys.has(key)) {
+        const line = text.slice(0, start).split(/\r\n|[\r\n]/).length;
+        const reason = afterExisting ? '同じ章の手前に同じ読みの既存ルビがあります' : '章内の初出が重複しています';
+        throw new Error(`${line}行の「${base}」は適用できません。${reason}。選択を見直すか「すべての出現」に切り替えてください。`);
+      }
+      selectedKeys.add(key);
+    }
     previousEnd = end;
   }
   let result = text;

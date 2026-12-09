@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Novel Format Converter</title>
-  <link rel="stylesheet" href="./assets/style.css">
+  <link rel="stylesheet" href="./assets/style.css?v=1.3-preview.3">
 </head>
 <body>
 <main>
@@ -44,18 +44,51 @@
     <div class="formats">
       <label>入力形式 <select id="ruby-source"><option value="pixiv">Pixiv</option><option value="kakuyomu">カクヨム</option></select></label>
       <label>出力形式 <select id="ruby-target"><option value="">入力と同じ</option><option value="pixiv">Pixiv</option><option value="kakuyomu">カクヨム</option></select></label>
+      <label>抽出モード <select id="ruby-mode"><option value="grade">漢検級</option><option value="novel">小説向け（試作）</option></select></label>
       <button class="primary-action" id="ruby-analyze" type="button" data-requires-app disabled>ルビ候補を抽出</button>
       <button id="ruby-cancel" type="button" disabled hidden>キャンセル</button>
     </div>
     <details class="panel-settings">
-      <summary>ルビの抽出設定</summary>
-      <p>同梱の級データは公式配当を保証しません。</p>
+      <summary>ルビの抽出設定 <span id="ruby-settings-summary"></span></summary>
+      <div id="ruby-grade-settings">
+        <p>同梱の級データは公式配当を保証しません。</p>
+        <div class="ruby-settings">
+          <label>対象級 <select id="ruby-threshold"><option value="pre1">準1級以上</option><option value="1">1級のみ</option><option value="2">2級以上</option><option value="pre2">準2級以上</option><option value="3">3級以上</option><option value="4">4級以上</option></select></label>
+          <label><input id="ruby-first" type="checkbox" checked> 初出のみ自動選択</label>
+          <label><input id="ruby-unknown" type="checkbox" checked> 級未登録の候補を表示</label>
+          <label>級データを変更（JSON・任意） <input id="ruby-levels" type="file" accept=".json,application/json"></label>
+        </div>
+      </div>
+      <div id="ruby-novel-settings" hidden>
+        <div class="ruby-settings">
+          <label>低頻度語の対象級
+            <select id="ruby-novel-threshold">
+              <option value="1">1級のみ</option>
+              <option value="pre1">準1級以上</option>
+              <option value="2">2級以上</option>
+              <option value="pre2" selected>準2級以上</option>
+              <option value="3">3級以上</option>
+              <option value="4">4級以上</option>
+              <option value="5">5級以上</option>
+              <option value="6">6級以上</option>
+              <option value="7">7級以上</option>
+              <option value="8">8級以上</option>
+              <option value="9">9級以上</option>
+              <option value="10">10級以上</option>
+              <option value="none">級制限なし</option>
+            </select>
+          </label>
+          <label>出現範囲 <select id="ruby-occurrence"><option value="chapter">章内の初出のみ</option><option value="all">すべての出現</option></select></label>
+          <form id="ruby-chapter-form" class="ruby-settings">
+            <label>章が始まる行 <input id="ruby-chapter-line" type="number" min="2" step="1" required></label>
+            <button id="ruby-chapter-add" type="submit">章境界を追加</button>
+          </form>
+        </div>
+        <ul id="ruby-chapter-list" aria-label="手動で指定した章境界"></ul>
+        <p>Pixiv の章タイトルタグは自動で区切ります。<a href="./THIRD_PARTY_NOTICES.md">語彙データの出典とライセンス</a></p>
+      </div>
       <div class="ruby-settings">
-        <label>対象級 <select id="ruby-threshold"><option value="pre1">準1級以上</option><option value="1">1級のみ</option><option value="2">2級以上</option><option value="pre2">準2級以上</option><option value="3">3級以上</option><option value="4">4級以上</option></select></label>
-        <label><input id="ruby-first" type="checkbox" checked> 初出のみ自動選択</label>
-        <label><input id="ruby-unknown" type="checkbox" checked> 級未登録の候補を表示</label>
         <label><input id="ruby-jukujikun" type="checkbox"> 熟字訓辞書を使う</label>
-        <label>級データを変更（JSON・任意） <input id="ruby-levels" type="file" accept=".json,application/json"></label>
       </div>
     </details>
     <details id="ruby-dictionaries">
@@ -141,7 +174,7 @@
   } else {
     status.textContent = '変換機能を読み込んでいます。';
     try {
-      await import('./src/app.js?v=1.2.0');
+      await import('./src/app.js?v=1.3-preview.3');
       for (const button of document.querySelectorAll('[data-requires-app]')) button.disabled = false;
     } catch {
       status.textContent = '変換機能を読み込めませんでした。ページを再読み込みしてください。';

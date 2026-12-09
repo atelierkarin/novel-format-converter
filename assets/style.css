@@ -25,9 +25,13 @@ summary { cursor: pointer; }
 .primary-action { border-color: #175da5; background: #175da5; color: white; }
 .panel-settings, #ruby-dictionaries { margin-top: .75rem; }
 .panel-settings p { color: #475468; font-size: .9rem; }
+#ruby-settings-summary { color: #475468; font-size: .9rem; margin-inline-start: .45em; overflow-wrap: anywhere; }
+.panel-settings[open] #ruby-settings-summary { display: none; }
 .ruby-settings { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; }
 .ruby-settings label { display: inline-flex; align-items: center; gap: .4rem; flex-wrap: wrap; min-width: 0; max-width: 100%; }
 .ruby-settings input[type="file"] { box-sizing: border-box; max-width: 100%; }
+.ruby-settings input[type="number"] { width: 6rem; max-width: 100%; }
+#ruby-chapter-list:empty { display: none; }
 #ruby-status:empty { margin: 0; }
 #ruby-dictionaries { border: 1px solid #c7ced8; border-radius: .3rem; padding: .75rem; }
 #ruby-dictionaries summary { font-weight: 600; }

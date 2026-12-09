@@ -1,6 +1,6 @@
 ﻿import { convert } from './core/convert.js';
 import { getConversionOptions } from './conversion-options.js';
-import { setupAutoRuby } from './auto-ruby-ui.js?v=1.2.0';
+import { setupAutoRuby } from './auto-ruby-ui.js?v=1.3-preview.3';
 const $ = id => document.getElementById(id);
 const input = $('input'), output = $('output'), source = $('source'), target = $('target');
 const status = $('status'), list = $('diagnostics'), copy = $('copy');

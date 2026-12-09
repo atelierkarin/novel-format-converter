@@ -62,6 +62,16 @@ try {
     await key('Tab', 9);
     const firstControl = await active() === 'ruby-source';
     await evaluate(`{
+      const summary = document.querySelector('iframe').contentDocument.querySelector('#ruby-settings-summary').parentElement;
+      summary.parentElement.open = false;
+      summary.focus();
+    }`);
+    const settingsOpen = () => evaluate("document.querySelector('iframe').contentDocument.querySelector('#ruby-settings-summary').closest('details').open");
+    await key('Enter', 13, '\r');
+    const expanded = await settingsOpen();
+    await key('Enter', 13, '\r');
+    const collapsed = !(await settingsOpen());
+    await evaluate(`{
       const doc = document.querySelector('iframe').contentDocument;
       doc.querySelector('#ruby-dictionaries').open = true;
       doc.querySelector('#ruby-dictionary-select').focus();
@@ -72,6 +82,8 @@ try {
     const enterFocus = await active();
     if (!(rubyTab && convertTab && lastTab && firstControl)) {
       message = 'FAIL: 矢印キー・End・Tab でタブを操作できません';
+    } else if (!(expanded && collapsed)) {
+      message = 'FAIL: Enter でルビの抽出設定を開閉できません';
     } else if (tabFocus !== 'ruby-dictionary-add' || enterFocus !== 'ruby-dictionary-name') {
       message = `FAIL: Tab と Enter で辞書を追加できません（${tabFocus} → ${enterFocus}）`;
     } else {
