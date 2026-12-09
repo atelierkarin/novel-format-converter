@@ -1,0 +1,210 @@
+{
+  "sources": {
+    "kanaemi": {
+      "title": "kanaemi-app / kanaemi-dict",
+      "edition": "v20261124.01",
+      "url": "https://github.com/kanaemi-app/kanaemi-dict/releases/tag/v20261124.01",
+      "license": "https://creativecommons.org/licenses/by/4.0/",
+      "changes": "Selected exact written form and reading pairs. Converted katakana to hiragana for comparison.",
+      "notice": "../vendor/kanaemi/NOTICE.md"
+    },
+    "wordnet": {
+      "title": "Japanese WordNet 2.1",
+      "url": "https://bond-lab.github.io/wnja/index.ja.html",
+      "license": "Copyright: 2021-2026 Francis Bond, Takayuki Kuribayashi\nCopyright: 2018-2020 Francis Bond\t   \nCopyright: 2016-2017 Francis Bond, Takayuki Kuribayashi\nCopyright: 2012-2015 Francis Bond\t   \nCopyright: 2009-2011 NICT\n\n\n\nJapanese WordNet\n\nThis software and database is being provided to you, the LICENSEE, by\nthe National Institute of Information and Communications Technology\nunder the following license.  By obtaining, using and/or copying this\nsoftware and database, you agree that you have read, understood, and\nwill comply with these terms and conditions:\n  \n  Permission to use, copy, modify and distribute this software and\n  database and its documentation for any purpose and without fee or\n  royalty is hereby granted, provided that you agree to comply with\n  the following copyright notice and statements, including the\n  disclaimer, and that the same appear on ALL copies of the software,\n  database and documentation, including modifications that you make\n  for internal use or for distribution.\n  \n \nTHIS SOFTWARE AND DATABASE IS PROVIDED \"AS IS\" AND NICT MAKES NO\nREPRESENTATIONS OR WARRANTIES, EXPRESS OR IMPLIED.  BY WAY OF EXAMPLE,\nBUT NOT LIMITATION, NICT MAKES NO REPRESENTATIONS OR WARRANTIES OF\nMERCHANTABILITY OR FITNESS FOR ANY PARTICULAR PURPOSE OR THAT THE USE\nOF THE LICENSED SOFTWARE, DATABASE OR DOCUMENTATION WILL NOT INFRINGE\nANY THIRD PARTY PATENTS, COPYRIGHTS, TRADEMARKS OR OTHER RIGHTS.\n  \nThe name of the National Institute of Information and Communications\nTechnology may not be used in advertising or publicity pertaining to\ndistribution of the software and/or database.  Title to copyright in\nthis software, database and any associated documentation shall at all\ntimes remain with National Institute of Information and Communications\nTechnology and LICENSEE agrees to preserve same.\n",
+      "changes": "Selected written forms and kana readings from matching WN-LMF lexical entries."
+    }
+  },
+  "glossary": [
+    {
+      "surface": "根茎",
+      "base": "根茎",
+      "reading": "こんけい",
+      "reason": "specialty",
+      "sources": [
+        "kanaemi",
+        "wordnet"
+      ]
+    },
+    {
+      "surface": "林床",
+      "base": "林床",
+      "reading": "りんしょう",
+      "reason": "specialty",
+      "sources": [
+        "kanaemi"
+      ]
+    },
+    {
+      "surface": "葉脈",
+      "base": "葉脈",
+      "reading": "ようみゃく",
+      "reason": "specialty",
+      "sources": [
+        "kanaemi",
+        "wordnet"
+      ]
+    },
+    {
+      "surface": "冪等",
+      "base": "冪等",
+      "reading": "べきとう",
+      "reason": "specialty",
+      "sources": [
+        "kanaemi"
+      ]
+    },
+    {
+      "surface": "由々しき",
+      "base": "由々",
+      "reading": "ゆゆ",
+      "reason": "special-reading",
+      "sources": [
+        "kanaemi"
+      ]
+    },
+    {
+      "surface": "嬌姿",
+      "base": "嬌姿",
+      "reading": "きょうし",
+      "reason": "difficult",
+      "sources": [
+        "kanaemi"
+      ]
+    }
+  ],
+  "references": [
+    [
+      "咆哮",
+      [
+        {
+          "reading": "ほうこう",
+          "sources": [
+            "kanaemi",
+            "wordnet"
+          ]
+        }
+      ]
+    ],
+    [
+      "睦言",
+      [
+        {
+          "reading": "むつごと",
+          "sources": [
+            "kanaemi"
+          ]
+        }
+      ]
+    ],
+    [
+      "躊躇",
+      [
+        {
+          "reading": "ちゅうちょ",
+          "sources": [
+            "kanaemi",
+            "wordnet"
+          ]
+        }
+      ]
+    ],
+    [
+      "明日",
+      [
+        {
+          "reading": "あした",
+          "sources": [
+            "kanaemi",
+            "wordnet"
+          ]
+        },
+        {
+          "reading": "あす",
+          "sources": [
+            "kanaemi",
+            "wordnet"
+          ]
+        },
+        {
+          "reading": "みょうにち",
+          "sources": [
+            "kanaemi",
+            "wordnet"
+          ]
+        }
+      ]
+    ],
+    [
+      "一日",
+      [
+        {
+          "reading": "いちにち",
+          "sources": [
+            "kanaemi",
+            "wordnet"
+          ]
+        },
+        {
+          "reading": "ついたち",
+          "sources": [
+            "kanaemi",
+            "wordnet"
+          ]
+        },
+        {
+          "reading": "ひとひ",
+          "sources": [
+            "wordnet"
+          ]
+        }
+      ]
+    ],
+    [
+      "人気",
+      [
+        {
+          "reading": "じんき",
+          "sources": [
+            "kanaemi"
+          ]
+        },
+        {
+          "reading": "にんき",
+          "sources": [
+            "kanaemi",
+            "wordnet"
+          ]
+        },
+        {
+          "reading": "ひとけ",
+          "sources": [
+            "kanaemi"
+          ]
+        }
+      ]
+    ],
+    [
+      "生物",
+      [
+        {
+          "reading": "せいぶつ",
+          "sources": [
+            "kanaemi",
+            "wordnet"
+          ]
+        },
+        {
+          "reading": "なまもの",
+          "sources": [
+            "kanaemi",
+            "wordnet"
+          ]
+        }
+      ]
+    ]
+  ],
+  "commonWords": [
+    "嬉しい"
+  ]
+}

@@ -1,17 +1,27 @@
 import { setupDictionaryManager } from './dictionary-ui.js';
 import { parseKanjiLevels } from './japanese/kanji-level.js';
-import { applyRuby } from './core/auto-ruby.js';
+import { applyRuby, selectNormalRubyCandidates } from './core/auto-ruby.js?v=1.3-preview';
+import { chapterAt, lineStarts } from './core/ruby-chapters.js';
+import { readingComparisonKey } from './japanese/novel-ruby.js';
 import { convert } from './core/convert.js';
 import { getConversionOptions } from './conversion-options.js';
 
 const $ = id => document.getElementById(id);
 const PAGE_SIZE = 30;
 const GRADE_NAMES = { pre1: '準1級', pre2: '準2級' };
-const SOURCE_NAMES = { dictionary: '独自辞書', jukujikun: '熟字訓辞書', tokenizer: '形態素解析' };
+const SOURCE_NAMES = {
+  dictionary: '独自辞書', jukujikun: '熟字訓辞書', tokenizer: '形態素解析',
+  specialty: '専門用語', 'special-reading': '特殊読み', difficult: '難読語',
+  'proper-noun': '人名・固有名詞', frequency: '低頻度（wordfreq）'
+};
+const READING_SOURCE_NAMES = { kanaemi: 'kanaemi-dict', wordnet: '日本語 WordNet' };
 const WARNING_NAMES = {
   UNKNOWN_READING: '読みを取得できません。入力してください。',
   UNKNOWN_GRADE: '級が未登録の漢字を含みます。',
   PROPER_NOUN: '固有名詞の読みを確認してください。',
+  REFERENCE_READING: '語彙辞書の読みを候補にしました。',
+  AMBIGUOUS_READING: '複数の読みが登録されています。文脈に合う読みを確認してください。',
+  READING_DISAGREEMENT: '形態素解析と語彙辞書の読みが異なります。',
   ALIGNMENT_AMBIGUOUS: '送り仮名の対応を確認してください。'
 };
 
@@ -21,6 +31,10 @@ export function setupAutoRuby({ input, publish, invalidateResult }) {
   const status = $('ruby-status'), container = $('ruby-candidates');
   const source = $('ruby-source'), target = $('ruby-target');
   const analyze = $('ruby-analyze'), cancel = $('ruby-cancel');
+  const mode = $('ruby-mode'), occurrence = $('ruby-occurrence');
+  const chapterForm = $('ruby-chapter-form'), chapterLine = $('ruby-chapter-line'), chapterList = $('ruby-chapter-list');
+  const chapterLines = new Set();
+  let chapterText = null, chapterSource = null;
 
   function setRunning(value) {
     const restoreFocus = !value && document.activeElement === cancel;
@@ -52,15 +66,68 @@ export function setupAutoRuby({ input, publish, invalidateResult }) {
     finally { event.target.value = ''; }
   }
   $('ruby-levels').addEventListener('change', e => loadFile(e, parseKanjiLevels, value => { levels = value; }));
-  function settingsChanged() {
+  function settingsChanged(message = '設定を変更しました。再解析してください。') {
     invalidate();
     invalidateResult();
-    status.textContent = '設定を変更しました。再解析してください。';
+    status.textContent = message;
   }
-  const getDictionary = setupDictionaryManager(settingsChanged);
-  for (const id of ['ruby-source', 'ruby-target', 'ruby-threshold', 'ruby-first', 'ruby-unknown', 'ruby-jukujikun']) {
-    $(id).addEventListener('change', settingsChanged);
+  const getDictionary = setupDictionaryManager(() => settingsChanged());
+  for (const id of ['ruby-target', 'ruby-threshold', 'ruby-first', 'ruby-unknown', 'ruby-jukujikun', 'ruby-occurrence']) {
+    $(id)?.addEventListener('change', () => settingsChanged());
   }
+
+  function renderChapterLines() {
+    chapterList?.replaceChildren();
+    for (const line of [...chapterLines].sort((a, b) => a - b)) {
+      const row = document.createElement('li');
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = `${line}行の指定を解除`;
+      remove.addEventListener('click', () => {
+        chapterLines.delete(line);
+        if (!chapterLines.size) { chapterText = null; chapterSource = null; }
+        renderChapterLines();
+        chapterLine.focus();
+        settingsChanged(`${line}行の章境界を解除しました。再解析してください。`);
+      });
+      row.append(remove);
+      chapterList.append(row);
+    }
+  }
+
+  function resetChapterLines() {
+    if (!chapterLines.size || (chapterText === input.value && chapterSource === source.value)) return false;
+    chapterLines.clear(); chapterText = null; chapterSource = null;
+    chapterLine.value = '';
+    renderChapterLines();
+    return true;
+  }
+
+  const resetNotice = '原稿または入力形式が変わったため、手動の章境界を解除しました。必要な行を再指定してください。';
+  source.addEventListener('change', () => settingsChanged(resetChapterLines() ? resetNotice : undefined));
+  function showModeSettings() {
+    const novel = mode.value === 'novel';
+    $('ruby-novel-settings').hidden = !novel;
+    $('ruby-grade-settings').hidden = novel;
+  }
+  if (mode) {
+    showModeSettings();
+    mode.addEventListener('change', () => { showModeSettings(); settingsChanged(); });
+  }
+  chapterForm?.addEventListener('submit', event => {
+    event.preventDefault();
+    const line = chapterLine.valueAsNumber;
+    const starts = lineStarts(input.value);
+    if (!Number.isInteger(line) || line < 2 || starts[line - 1] === undefined || starts[line - 1] >= input.value.length) {
+      status.textContent = '原稿にある2行目以降の行番号を指定してください。';
+      return;
+    }
+    chapterLines.add(line); chapterText = input.value; chapterSource = source.value;
+    chapterLine.value = '';
+    renderChapterLines();
+    settingsChanged(`${line}行から新しい章として扱います。再解析してください。`);
+  });
+
   function render() {
     container.replaceChildren();
     const hidden = $('ruby-hidden');
@@ -90,7 +157,7 @@ export function setupAutoRuby({ input, publish, invalidateResult }) {
       checkbox.addEventListener('change', () => { candidate.selected = checkbox.checked; invalidateResult(); });
       chooseLabel.append(checkbox, document.createTextNode(`選択: ${candidate.base}`));
       const readLabel = document.createElement('label'), reading = document.createElement('input'); reading.type = 'text'; reading.value = candidate.reading ?? ''; reading.setAttribute('aria-label', `${candidate.base} の読み`);
-      reading.addEventListener('input', () => { candidate.reading = reading.value; invalidateResult(); });
+      reading.addEventListener('input', () => { candidate.reading = reading.value; updateDetails(); invalidateResult(); });
       readLabel.append(document.createTextNode('読み'), reading);
       const hide = document.createElement('button');
       hide.type = 'button'; hide.dataset.hideRuby = ''; hide.textContent = '非表示'; hide.setAttribute('aria-label', `「${candidate.base}」を非表示`);
@@ -103,14 +170,33 @@ export function setupAutoRuby({ input, publish, invalidateResult }) {
       const context = document.createElement('p'); context.className = 'ruby-candidate-context';
       const before = snapshot.text.slice(Math.max(0, candidate.start - 20), candidate.start).replace(/[\r\n]/g, ' ');
       const after = snapshot.text.slice(candidate.end, candidate.end + 20).replace(/[\r\n]/g, ' ');
-      const line = snapshot.text.slice(0, candidate.start).split('\n').length;
-      const column = candidate.start - snapshot.text.lastIndexOf('\n', candidate.start - 1);
+      const line = chapterAt(snapshot.lines, candidate.start);
+      const column = candidate.start - snapshot.lines[line - 1] + 1;
       const grade = candidate.grades.map(value => GRADE_NAMES[value] ?? `${value}級`).join('・') || '未登録';
-      details.textContent = `位置：${line}行 ${column}列 / 級：${grade} / 根拠：${SOURCE_NAMES[candidate.source]}${candidate.repeated ? ' / 初出以降' : ''}`;
+      function updateDetails() {
+        const chapter = candidate.chapter ? ` / 第${candidate.chapter}章` : '';
+        const frequency = candidate.frequency !== undefined ? ` / Zipf ${candidate.frequency.toFixed(2)}` : '';
+        const key = readingComparisonKey(candidate.reading ?? '');
+        const sources = candidate.readingAlternatives?.find(item => item.reading === key)?.sources ??
+          (key === readingComparisonKey(candidate.suggestedReading ?? '') ? candidate.readingSources : null);
+        const readingSources = sources?.length ? ` / 読みの出典：${sources.map(id => READING_SOURCE_NAMES[id]).join('・')}` : '';
+        const repeat = candidate.repeated ? ' / 初出以降（抽出時）' : '';
+        details.textContent = `位置：${line}行 ${column}列${chapter} / 級：${grade} / 根拠：${SOURCE_NAMES[candidate.source]}${frequency}${readingSources}${repeat}`;
+      }
+      updateDetails();
       const emphasis = document.createElement('mark'); emphasis.textContent = candidate.base;
       context.append(document.createTextNode(before), emphasis, document.createTextNode(after));
       controls.append(chooseLabel, readLabel, hide);
       card.append(controls, details, context);
+      if (candidate.readingAlternatives?.length > 1 ||
+          (candidate.readingAlternatives?.length && candidate.warnings.includes('READING_DISAGREEMENT'))) {
+        const alternatives = document.createElement('p');
+        alternatives.className = 'ruby-candidate-details';
+        const references = candidate.readingAlternatives.map(item =>
+          `${item.reading}（${item.sources.map(id => READING_SOURCE_NAMES[id]).join('・')}）`);
+        alternatives.textContent = `参考読み：${references.join('、')}`;
+        card.append(alternatives);
+      }
       if (candidate.warnings.length) {
         const warning = document.createElement('p'); warning.className = 'ruby-candidate-warning';
         warning.textContent = `注意：${candidate.warnings.map(code => WARNING_NAMES[code] ?? code).join(' ')}`;
@@ -124,12 +210,23 @@ export function setupAutoRuby({ input, publish, invalidateResult }) {
   }
   $('ruby-prev').addEventListener('click', () => { page--; render(); });
   $('ruby-next').addEventListener('click', () => { page++; render(); });
-  $('ruby-select').addEventListener('click', () => { for (const c of candidates) if (!hiddenWords.has(c.base) && !c.warnings.length && !c.repeated) c.selected = true; invalidateResult(); render(); });
+  const visible = () => candidates.filter(candidate => !hiddenWords.has(candidate.base));
+  $('ruby-select').addEventListener('click', () => {
+    if (!snapshot) return;
+    selectNormalRubyCandidates(snapshot.text, snapshot.source, visible(), snapshot.options);
+    invalidateResult(); render();
+  });
   cancel.addEventListener('click', () => { invalidate(); status.textContent = '解析をキャンセルしました。'; });
   analyze.addEventListener('click', () => {
     invalidate();
-    snapshot = { text: input.value, source: source.value, target: target.value || source.value };
-    if (!worker) worker = new Worker(new URL('./workers/auto-ruby.worker.js', import.meta.url), { type: 'module' });
+    invalidateResult();
+    const novel = mode?.value === 'novel';
+    const options = {
+      mode: novel ? 'novel' : 'grade', chapterLines: novel ? [...chapterLines] : [],
+      firstOnly: novel ? occurrence.value === 'chapter' : $('ruby-first').checked
+    };
+    snapshot = { text: input.value, lines: lineStarts(input.value), source: source.value, target: target.value || source.value, options };
+    if (!worker) worker = new Worker(new URL('./workers/auto-ruby.worker.js?v=1.3-preview', import.meta.url), { type: 'module' });
     setRunning(true);
     status.textContent = '解析を準備しています。';
     const id = requestId;
@@ -140,17 +237,21 @@ export function setupAutoRuby({ input, publish, invalidateResult }) {
       if (state === 'analyzing') status.textContent = '候補を解析しています。';
       if (state === 'error') { setRunning(false); status.textContent = message; }
       if (state === 'done') {
-        setRunning(false); candidates = result.candidates;
+        setRunning(false);
+        candidates = result.candidates.map(candidate => ({ ...candidate, suggestedReading: candidate.reading }));
         $('ruby-apply').disabled = $('ruby-select').disabled = $('ruby-review').hidden = !candidates.length;
-        status.textContent = `候補 ${candidates.length}件 / 解析警告 ${result.warnings.length}件。読みを確認してください。`; render();
+        const frequencyNotice = result.warnings.includes('FREQUENCY_UNAVAILABLE') ? ' 語の頻度判定を利用できません。' : '';
+        const readingNotice = result.warnings.includes('READINGS_UNAVAILABLE') ? ' 語彙辞書を利用できません。' : '';
+        status.textContent = `候補 ${candidates.length}件 / 解析警告 ${result.warnings.length}件。読みを確認してください。${frequencyNotice}${readingNotice}`;
+        render();
       }
     };
     worker.onerror = () => { if (id === requestId) { setRunning(false); worker.terminate(); worker = null; status.textContent = '解析器の起動に失敗しました。通常の変換は利用できます。'; } };
     worker.postMessage({
       requestId: id, text: snapshot.text, source: snapshot.source,
       options: {
-        levels, dictionary: getDictionary(), threshold: $('ruby-threshold').value,
-        firstOnly: $('ruby-first').checked, includeUnknown: $('ruby-unknown').checked,
+        ...options, levels, dictionary: getDictionary(), threshold: $('ruby-threshold').value,
+        includeUnknown: $('ruby-unknown').checked,
         includeJukujikun: $('ruby-jukujikun').checked
       }
     });
@@ -158,12 +259,12 @@ export function setupAutoRuby({ input, publish, invalidateResult }) {
   $('ruby-apply').addEventListener('click', () => {
     if (!snapshot || snapshot.source !== source.value || snapshot.target !== (target.value || source.value)) return;
     try {
-      const applied = applyRuby(input.value, snapshot.text, snapshot.source, candidates.filter(c => !hiddenWords.has(c.base)));
+      const applied = applyRuby(input.value, snapshot.text, snapshot.source, visible(), snapshot.options);
       const result = convert(applied.text, snapshot.source, snapshot.target, getConversionOptions());
       const warnings = candidates.filter(c => c.warnings.length).length;
       const message = `適用 ${applied.applied}件 / 除外 ${candidates.length - applied.applied}件 / 候補警告 ${warnings}件 / 変換診断 ${result.diagnostics.length}件`;
       publish(result, message, snapshot.source, snapshot.target); status.textContent = message;
     } catch (error) { status.textContent = `適用できません: ${error.message}`; }
   });
-  return () => { invalidate(); status.textContent = ''; };
+  return () => { invalidate(); status.textContent = resetChapterLines() ? resetNotice : ''; };
 }

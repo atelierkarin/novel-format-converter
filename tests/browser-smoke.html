@@ -118,6 +118,36 @@ try {
     if (!$('ruby-status').textContent.includes('読みを確認')) throw new Error(`${count}字の解析がタイムアウト`);
     timings.push(`${count}字 ${(performance.now() - start).toFixed(0)}ms`);
   }
+  $('ruby-mode').value = 'novel'; change('ruby-mode');
+  $('ruby-source').value = 'kakuyomu'; change('ruby-source');
+  $('ruby-target').value = ''; change('ruby-target');
+  const novelText = '嬉しかった。林床と根茎。咆哮。\n咆哮。由々しき事態。';
+  $('input').value = novelText;
+  $('input').dispatchEvent(new Event('input', { bubbles: true }));
+  $('ruby-chapter-line').value = '2';
+  $('ruby-chapter-add').click();
+  await analyze();
+  const novelCards = [...doc.querySelectorAll('.ruby-candidate')];
+  const novelCard = word => novelCards.find(card => card.querySelector('mark').textContent === word);
+  if (novelCard('嬉') || !novelCard('林床')?.textContent.includes('kanaemi-dict') ||
+      !novelCard('根茎')?.textContent.includes('日本語 WordNet') ||
+      !novelCard('咆哮')?.textContent.includes('wordfreq')) {
+    throw new Error('小説向けの候補と辞書の出典が表示されません');
+  }
+  $('ruby-apply').click();
+  if (!$('output').value.includes('｜林床《りんしょう》') ||
+      !$('output').value.includes('｜咆哮《ほうこう》。\n｜咆哮《ほうこう》') ||
+      !$('output').value.includes('｜由々《ゆゆ》しき') || $('input').value !== novelText) {
+    throw new Error(`小説向けの適用または章内の初出が不正: ${$('output').value}`);
+  }
+  $('input').value += '。';
+  $('input').dispatchEvent(new Event('input', { bubbles: true }));
+  if (!$('ruby-apply').disabled || !$('copy').disabled || $('ruby-chapter-list').children.length) {
+    throw new Error('原稿変更後に手動の章境界やコピー結果が残っています');
+  }
+  $('ruby-mode').value = 'grade'; change('ruby-mode');
+  $('ruby-source').value = 'pixiv'; change('ruby-source');
+  $('ruby-target').value = 'kakuyomu'; change('ruby-target');
   $('input').value = '普通の文章。'; $('input').dispatchEvent(new Event('input', { bubbles: true }));
   $('ruby-analyze').click(); $('ruby-cancel').click(); await wait(100);
   if (!$('ruby-status').textContent.includes('キャンセル') || !$('ruby-apply').disabled) throw new Error('キャンセル後に候補が復活しました');
@@ -269,6 +299,6 @@ try {
   if (restored('input').value || restored('output').value || !restored('copy').disabled || restored('panel-ruby').hidden) {
     throw new Error('ルビタブから共有のクリアを使えません');
   }
-  result.textContent = `PASS: タブと共有結果・両形式のルビ・診断・コピー失敗・無効化・キャンセル・辞書管理 / ${timings.join(' / ')}`;
+  result.textContent = `PASS: タブと共有結果・両形式のルビ・小説向けと3資料・診断・コピー失敗・無効化・キャンセル・辞書管理 / ${timings.join(' / ')}`;
 } catch (error) { result.textContent = `FAIL: ${error.message}`; }
 </script>

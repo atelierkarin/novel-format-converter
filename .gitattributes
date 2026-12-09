@@ -1,0 +1,4 @@
+assets/data/novel-readings.json text eol=lf
+assets/data/novel-wordfreq.json text eol=lf
+assets/vendor/kanaemi/* -text
+assets/vendor/wordnet-ja/* -text

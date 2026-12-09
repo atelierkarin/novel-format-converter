@@ -28,6 +28,8 @@ summary { cursor: pointer; }
 .ruby-settings { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; }
 .ruby-settings label { display: inline-flex; align-items: center; gap: .4rem; flex-wrap: wrap; min-width: 0; max-width: 100%; }
 .ruby-settings input[type="file"] { box-sizing: border-box; max-width: 100%; }
+.ruby-settings input[type="number"] { width: 6rem; max-width: 100%; }
+#ruby-chapter-list:empty { display: none; }
 #ruby-status:empty { margin: 0; }
 #ruby-dictionaries { border: 1px solid #c7ced8; border-radius: .3rem; padding: .75rem; }
 #ruby-dictionaries summary { font-weight: 600; }
