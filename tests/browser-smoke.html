@@ -34,6 +34,23 @@ try {
       $('input').value !== '[[rb:試験 > しけん]]' || $('output').value !== '｜試験《しけん》' || $('copy').disabled) {
     throw new Error('タブ切り替え後に共有原稿や結果を利用できません');
   }
+  const extractionSettings = $('ruby-threshold').closest('details');
+  const expectSettingsSummary = (...values) => {
+    const summary = extractionSettings.querySelector('summary');
+    if (extractionSettings.open || !$('ruby-settings-summary')?.getClientRects().length ||
+        values.some(value => !summary.textContent.includes(value)) ||
+        summary.scrollWidth > summary.clientWidth + 1) {
+      throw new Error(`閉じた抽出設定に「${values.join('・')}」が収まりません`);
+    }
+  };
+  expectSettingsSummary('準1級以上', '初出のみ自動選択', '級未登録字を表示', '熟字訓なし');
+  extractionSettings.open = true;
+  $('ruby-threshold').value = '4'; change('ruby-threshold');
+  for (const id of ['ruby-first', 'ruby-unknown', 'ruby-jukujikun']) $(id).click();
+  extractionSettings.open = false;
+  expectSettingsSummary('4級以上', '初出限定なし', '級未登録字を除外', '熟字訓あり');
+  $('ruby-threshold').value = 'pre1'; change('ruby-threshold');
+  for (const id of ['ruby-first', 'ruby-unknown', 'ruby-jukujikun']) $(id).click();
   const panelBox = $('panel-ruby').getBoundingClientRect();
   const inputBox = $('input').getBoundingClientRect();
   if ($('output').getBoundingClientRect().top < inputBox.bottom ||
@@ -119,6 +136,7 @@ try {
     timings.push(`${count}字 ${(performance.now() - start).toFixed(0)}ms`);
   }
   $('ruby-mode').value = 'novel'; change('ruby-mode');
+  expectSettingsSummary('準2級以上', '章内の初出のみ', '熟字訓なし');
   $('ruby-novel-settings').closest('details').open = true;
   const novelThreshold = $('ruby-novel-threshold');
   if (novelThreshold?.value !== 'pre2' || novelThreshold.getBoundingClientRect().width === 0) {
@@ -131,6 +149,8 @@ try {
   $('input').dispatchEvent(new Event('input', { bubbles: true }));
   $('ruby-chapter-line').value = '2';
   $('ruby-chapter-add').click();
+  extractionSettings.open = false;
+  expectSettingsSummary('準2級以上', '章内の初出のみ', '手動の章境界 1件');
   await analyze();
   const novelCards = [...doc.querySelectorAll('.ruby-candidate')];
   const novelCard = word => novelCards.find(card => card.querySelector('mark').textContent === word);
@@ -146,6 +166,9 @@ try {
     throw new Error(`小説向けの適用または章内の初出が不正: ${$('output').value}`);
   }
   novelThreshold.value = 'none'; change('ruby-novel-threshold');
+  $('ruby-occurrence').value = 'all'; change('ruby-occurrence');
+  expectSettingsSummary('級制限なし', 'すべての出現');
+  $('ruby-occurrence').value = 'chapter'; change('ruby-occurrence');
   if (!$('ruby-apply').disabled || !$('copy').disabled) throw new Error('対象級の変更で古い結果が無効になりません');
   await analyze();
   const unrestricted = [...doc.querySelectorAll('.ruby-candidate')].find(card => card.querySelector('mark').textContent === '得意');
@@ -159,6 +182,9 @@ try {
   $('input').dispatchEvent(new Event('input', { bubbles: true }));
   if (!$('ruby-apply').disabled || !$('copy').disabled || $('ruby-chapter-list').children.length) {
     throw new Error('原稿変更後に手動の章境界やコピー結果が残っています');
+  }
+  if (extractionSettings.querySelector('summary').textContent.includes('手動の章境界')) {
+    throw new Error('原稿変更後も手動の章境界が見出しに残っています');
   }
   $('ruby-mode').value = 'grade'; change('ruby-mode');
   $('ruby-source').value = 'pixiv'; change('ruby-source');

@@ -33,9 +33,26 @@ export function setupAutoRuby({ input, publish, invalidateResult }) {
   const analyze = $('ruby-analyze'), cancel = $('ruby-cancel');
   const mode = $('ruby-mode'), occurrence = $('ruby-occurrence');
   const novelThreshold = $('ruby-novel-threshold');
+  const settingsSummary = $('ruby-settings-summary');
   const chapterForm = $('ruby-chapter-form'), chapterLine = $('ruby-chapter-line'), chapterList = $('ruby-chapter-list');
   const chapterLines = new Set();
   let chapterText = null, chapterSource = null;
+
+  function renderSettingsSummary() {
+    if (!settingsSummary) return;
+    const parts = [];
+    if (mode?.value === 'novel') {
+      parts.push(`低頻度語 ${novelThreshold.selectedOptions[0].label}`, occurrence.selectedOptions[0].label);
+      if (chapterLines.size) parts.push(`手動の章境界 ${chapterLines.size}件`);
+    } else {
+      parts.push($('ruby-threshold').selectedOptions[0].label,
+        $('ruby-first').checked ? '初出のみ自動選択' : '初出限定なし',
+        $('ruby-unknown').checked ? '級未登録字を表示' : '級未登録字を除外');
+    }
+    parts.push($('ruby-jukujikun').checked ? '熟字訓あり' : '熟字訓なし');
+    if (levels) parts.push('級データ読込済み');
+    settingsSummary.textContent = parts.join('・');
+  }
 
   function setRunning(value) {
     const restoreFocus = !value && document.activeElement === cancel;
@@ -62,7 +79,9 @@ export function setupAutoRuby({ input, publish, invalidateResult }) {
       if (file.size > 2 * 1024 * 1024) throw new Error('ファイルは 2 MiB 以下にしてください。');
       const value = parser(await file.text());
       if (loadId !== requestId) return;
-      assign(value); status.textContent = `${file.name} を読み込みました。`;
+      assign(value);
+      renderSettingsSummary();
+      status.textContent = `${file.name} を読み込みました。`;
     } catch (error) { if (loadId === requestId) status.textContent = `読込失敗: ${error.message} 以前のデータは保持しています。`; }
     finally { event.target.value = ''; }
   }
@@ -70,6 +89,7 @@ export function setupAutoRuby({ input, publish, invalidateResult }) {
   function settingsChanged(message = '設定を変更しました。再解析してください。') {
     invalidate();
     invalidateResult();
+    renderSettingsSummary();
     status.textContent = message;
   }
   const getDictionary = setupDictionaryManager(() => settingsChanged());
@@ -116,6 +136,7 @@ export function setupAutoRuby({ input, publish, invalidateResult }) {
     showModeSettings();
     mode.addEventListener('change', () => { showModeSettings(); settingsChanged(); });
   }
+  renderSettingsSummary();
   chapterForm?.addEventListener('submit', event => {
     event.preventDefault();
     const line = chapterLine.valueAsNumber;
@@ -269,5 +290,10 @@ export function setupAutoRuby({ input, publish, invalidateResult }) {
       publish(result, message, snapshot.source, snapshot.target); status.textContent = message;
     } catch (error) { status.textContent = `適用できません: ${error.message}`; }
   });
-  return () => { invalidate(); status.textContent = resetChapterLines() ? resetNotice : ''; };
+  return () => {
+    invalidate();
+    const reset = resetChapterLines();
+    if (reset) renderSettingsSummary();
+    status.textContent = reset ? resetNotice : '';
+  };
 }
