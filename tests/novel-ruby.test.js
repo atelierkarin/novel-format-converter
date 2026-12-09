@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { analyzeRuby, applyRuby, selectNormalRubyCandidates } from '../src/core/auto-ruby.js';
 import { parseNovelFrequency, parseNovelReadings } from '../src/japanese/novel-ruby.js';
 
-const words = /嬉しかっ|咆哮|睦言|日常|根茎|由々しき|人気|特異|得意げ?|平易|複雑|[^\s]/gu;
+const words = /嬉しかっ|咆哮|睦言|日常|根茎|由々しき|人気|特異|得意げ?|平易|複雑|外字|[^\s]/gu;
 const lexicon = {
   嬉しかっ: { basic_form: '嬉しい', reading: 'ウレシカッ' },
   咆哮: { reading: 'ホウコウ' },
@@ -17,13 +17,14 @@ const lexicon = {
   得意げ: { reading: 'トクイゲ' },
   平易: { reading: 'ヘイイ' },
   複雑: { reading: 'フクザツ' },
+  外字: { reading: 'ガイジ' },
   昂: { reading: 'ノボル', pos_detail_1: '固有名詞' },
   睦言: { word_type: 'UNKNOWN' }
 };
 const tokenize = text => Array.from(text.matchAll(words), ([surface_form]) => ({
   surface_form, basic_form: surface_form, word_type: 'KNOWN', ...lexicon[surface_form]
 }));
-const levels = { grades: { 嬉: 'pre1', 咆: 'pre1', 哮: 'pre1' } };
+const levels = { grades: { 嬉: 'pre1', 咆: 'pre1', 哮: 'pre1', 根: 'pre2', 茎: '2', 日: '2', 睦: '2', 人: 'pre2' } };
 const novel = {
   glossary: [
     { surface: '林床', reading: 'りんしょう', reason: 'specialty', sources: ['kanaemi'] },
@@ -50,14 +51,17 @@ test('頻度を根拠に候補を出し、読みの資料を併記する', () =>
   assert.ok(classic.candidates.some(c => c.base === '嬉'));
 });
 
-test('低頻度でも準2級以下の字だけなら除外し、2級の字を含む語は候補に残す', () => {
+test('小説向けの対象級は既定の準2級を含み、切り替えると低頻度候補が変わる', () => {
   const trial = {
     ...options,
     levels: { grades: { 得: '6', 意: '8', 平: 'pre2', 易: '5', 複: 'pre2', 雑: '2' } },
-    novel: { frequency: { threshold: 3, words: new Map([['得意', 2.7], ['平易', 2.7], ['複雑', 2.7]]) } }
+    novel: { frequency: { threshold: 3, words: new Map([['得意', 2.7], ['平易', 2.7], ['複雑', 2.7], ['外字', 2.7]]) } }
   };
-  const { candidates } = analyzeRuby('得意 平易 複雑', 'pixiv', trial, tokenize);
-  assert.deepEqual(candidates.map(c => [c.base, c.source, c.selected]), [['複雑', 'frequency', true]]);
+  const text = '得意 平易 複雑 外字';
+  const bases = overrides => analyzeRuby(text, 'pixiv', { ...trial, ...overrides }, tokenize).candidates.map(c => c.base);
+  assert.deepEqual(bases({}), ['平易', '複雑']);
+  assert.deepEqual(bases({ novelThreshold: '2' }), ['複雑']);
+  assert.deepEqual(bases({ novelThreshold: 'none' }), ['得意', '平易', '複雑', '外字']);
 
   const dictionary = [{ surface: '得意', reading: 'とくい', action: 'ruby' }];
   const authored = analyzeRuby('得意', 'pixiv', { ...trial, dictionary }, tokenize);

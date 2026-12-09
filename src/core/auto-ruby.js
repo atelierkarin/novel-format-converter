@@ -3,7 +3,7 @@ import { parseKakuyomu } from '../formats/kakuyomu.js';
 import { validate } from './validate.js';
 import { classifyKanji } from '../japanese/kanji-level.js';
 import { alignRuby, toHiragana } from '../japanese/ruby-alignment.js';
-import { novelReading, novelWordReason, readingComparisonKey } from '../japanese/novel-ruby.js';
+import { novelReading, novelWordReason, readingComparisonKey } from '../japanese/novel-ruby.js?v=1.3-preview.2';
 import { chapterAt, chapterStarts } from './ruby-chapters.js';
 
 function parseSource(text, source) {
@@ -78,6 +78,9 @@ function matchDictionaries(raw, units, exclusions, dictionaries) {
 export function analyzeRuby(text, source, options, tokenize) {
   const tokens = parseSource(text, source);
   const novel = options.mode === 'novel' ? options.novel ?? {} : null;
+  const novelThreshold = options.novelThreshold ?? 'pre2';
+  const unrestricted = novelThreshold === 'none';
+  const threshold = novel ? (unrestricted ? '10' : novelThreshold) : options.threshold;
   const chapters = novel ? chapterStarts(text, tokens, options.chapterLines) : null;
   const candidates = [], warnings = [], seen = new Set();
   const dictionary = options.dictionary ?? [];
@@ -128,10 +131,10 @@ export function analyzeRuby(text, source, options, tokenize) {
         const entry = matched?.entry;
         const surface = entry?.surface ?? unit.surface_form;
         const sourceType = matched?.sourceType ?? 'tokenizer';
-        const grade = classifyKanji(surface, options.levels, novel ? '2' : options.threshold);
+        const grade = classifyKanji(surface, options.levels, threshold);
         const start = origin + unit.start;
         if (novel) {
-          const reason = entry ? { source: entry.reason ?? sourceType } : novelWordReason(unit, grade, novel);
+          const reason = entry ? { source: entry.reason ?? sourceType } : novelWordReason(unit, grade, novel, unrestricted);
           if (!reason) continue;
           const { base, reading: proposed, warnings: problems, readingSources, readingAlternatives } =
             novelReading(surface, unit, entry, reason.source, novel, surface === unit.surface_form);

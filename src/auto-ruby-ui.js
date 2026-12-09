@@ -1,8 +1,8 @@
 import { setupDictionaryManager } from './dictionary-ui.js';
 import { parseKanjiLevels } from './japanese/kanji-level.js';
-import { applyRuby, selectNormalRubyCandidates } from './core/auto-ruby.js?v=1.3-preview';
+import { applyRuby, selectNormalRubyCandidates } from './core/auto-ruby.js?v=1.3-preview.2';
 import { chapterAt, lineStarts } from './core/ruby-chapters.js';
-import { readingComparisonKey } from './japanese/novel-ruby.js';
+import { readingComparisonKey } from './japanese/novel-ruby.js?v=1.3-preview.2';
 import { convert } from './core/convert.js';
 import { getConversionOptions } from './conversion-options.js';
 
@@ -32,6 +32,7 @@ export function setupAutoRuby({ input, publish, invalidateResult }) {
   const source = $('ruby-source'), target = $('ruby-target');
   const analyze = $('ruby-analyze'), cancel = $('ruby-cancel');
   const mode = $('ruby-mode'), occurrence = $('ruby-occurrence');
+  const novelThreshold = $('ruby-novel-threshold');
   const chapterForm = $('ruby-chapter-form'), chapterLine = $('ruby-chapter-line'), chapterList = $('ruby-chapter-list');
   const chapterLines = new Set();
   let chapterText = null, chapterSource = null;
@@ -75,6 +76,7 @@ export function setupAutoRuby({ input, publish, invalidateResult }) {
   for (const id of ['ruby-target', 'ruby-threshold', 'ruby-first', 'ruby-unknown', 'ruby-jukujikun', 'ruby-occurrence']) {
     $(id)?.addEventListener('change', () => settingsChanged());
   }
+  novelThreshold?.addEventListener('change', () => settingsChanged());
 
   function renderChapterLines() {
     chapterList?.replaceChildren();
@@ -223,10 +225,11 @@ export function setupAutoRuby({ input, publish, invalidateResult }) {
     const novel = mode?.value === 'novel';
     const options = {
       mode: novel ? 'novel' : 'grade', chapterLines: novel ? [...chapterLines] : [],
+      novelThreshold: novel ? novelThreshold?.value : undefined,
       firstOnly: novel ? occurrence.value === 'chapter' : $('ruby-first').checked
     };
     snapshot = { text: input.value, lines: lineStarts(input.value), source: source.value, target: target.value || source.value, options };
-    if (!worker) worker = new Worker(new URL('./workers/auto-ruby.worker.js?v=1.3-preview', import.meta.url), { type: 'module' });
+    if (!worker) worker = new Worker(new URL('./workers/auto-ruby.worker.js?v=1.3-preview.2', import.meta.url), { type: 'module' });
     setRunning(true);
     status.textContent = '解析を準備しています。';
     const id = requestId;

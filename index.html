@@ -61,6 +61,23 @@
       </div>
       <div id="ruby-novel-settings" hidden>
         <div class="ruby-settings">
+          <label>低頻度語の対象級
+            <select id="ruby-novel-threshold">
+              <option value="1">1級のみ</option>
+              <option value="pre1">準1級以上</option>
+              <option value="2">2級以上</option>
+              <option value="pre2" selected>準2級以上</option>
+              <option value="3">3級以上</option>
+              <option value="4">4級以上</option>
+              <option value="5">5級以上</option>
+              <option value="6">6級以上</option>
+              <option value="7">7級以上</option>
+              <option value="8">8級以上</option>
+              <option value="9">9級以上</option>
+              <option value="10">10級以上</option>
+              <option value="none">級制限なし</option>
+            </select>
+          </label>
           <label>出現範囲 <select id="ruby-occurrence"><option value="chapter">章内の初出のみ</option><option value="all">すべての出現</option></select></label>
           <form id="ruby-chapter-form" class="ruby-settings">
             <label>章が始まる行 <input id="ruby-chapter-line" type="number" min="2" step="1" required></label>
@@ -157,7 +174,7 @@
   } else {
     status.textContent = '変換機能を読み込んでいます。';
     try {
-      await import('./src/app.js?v=1.3-preview');
+      await import('./src/app.js?v=1.3-preview.2');
       for (const button of document.querySelectorAll('[data-requires-app]')) button.disabled = false;
     } catch {
       status.textContent = '変換機能を読み込めませんでした。ページを再読み込みしてください。';

@@ -5,14 +5,14 @@ export function readingComparisonKey(reading) {
   return toHiragana(wideKana.normalize('NFC'));
 }
 
-export function novelWordReason(unit, grade, data) {
+export function novelWordReason(unit, grade, data, unrestricted) {
   if (grade.grades.length === 0 && grade.unknown.length === 0) return null;
   const surface = unit.surface_form;
   const basic = unit.basic_form && unit.basic_form !== '*' ? unit.basic_form : surface;
   if (data.commonWords?.has(surface) || data.commonWords?.has(basic)) return null;
   if (unit.pos_detail_1 === '固有名詞') return { source: 'proper-noun' };
   const table = data.frequency;
-  if (!table || (!grade.matches && grade.unknown.length === 0)) return null;
+  if (!table || (!unrestricted && !grade.matches)) return null;
   const frequency = table.words.get(basic) ?? table.words.get(surface);
   return frequency <= table.threshold ? { source: 'frequency', frequency } : null;
 }

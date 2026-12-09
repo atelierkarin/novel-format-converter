@@ -1,8 +1,8 @@
 import '../../assets/vendor/kuromoji/build/kuromoji.js';
 import { jukujikun } from '../../assets/data/jukujikun.js';
-import { analyzeRuby } from '../core/auto-ruby.js?v=1.3-preview';
+import { analyzeRuby } from '../core/auto-ruby.js?v=1.3-preview.2';
 import { parseKanjiLevels } from '../japanese/kanji-level.js';
-import { parseNovelFrequency, parseNovelReadings } from '../japanese/novel-ruby.js';
+import { parseNovelFrequency, parseNovelReadings } from '../japanese/novel-ruby.js?v=1.3-preview.2';
 
 let tokenizerPromise;
 let levelsPromise;

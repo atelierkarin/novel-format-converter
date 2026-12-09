@@ -119,6 +119,11 @@ try {
     timings.push(`${count}字 ${(performance.now() - start).toFixed(0)}ms`);
   }
   $('ruby-mode').value = 'novel'; change('ruby-mode');
+  $('ruby-novel-settings').closest('details').open = true;
+  const novelThreshold = $('ruby-novel-threshold');
+  if (novelThreshold?.value !== 'pre2' || novelThreshold.getBoundingClientRect().width === 0) {
+    throw new Error('小説向けの対象級が表示されないか、初期値が準2級以上ではありません');
+  }
   $('ruby-source').value = 'kakuyomu'; change('ruby-source');
   $('ruby-target').value = ''; change('ruby-target');
   const novelText = '嬉しかった。得意げな顔をした。林床と根茎。咆哮。\n咆哮。由々しき事態。';
@@ -139,6 +144,16 @@ try {
       !$('output').value.includes('｜咆哮《ほうこう》。\n｜咆哮《ほうこう》') ||
       !$('output').value.includes('｜由々《ゆゆ》しき') || $('input').value !== novelText) {
     throw new Error(`小説向けの適用または章内の初出が不正: ${$('output').value}`);
+  }
+  novelThreshold.value = 'none'; change('ruby-novel-threshold');
+  if (!$('ruby-apply').disabled || !$('copy').disabled) throw new Error('対象級の変更で古い結果が無効になりません');
+  await analyze();
+  const unrestricted = [...doc.querySelectorAll('.ruby-candidate')].find(card => card.querySelector('mark').textContent === '得意');
+  if (!unrestricted?.querySelector('input[type="checkbox"]').checked) throw new Error('級制限なしで「得意」が選択されません');
+  novelThreshold.value = 'pre2'; change('ruby-novel-threshold');
+  await analyze();
+  if ([...doc.querySelectorAll('.ruby-candidate mark')].some(mark => mark.textContent === '得意')) {
+    throw new Error('「準2級以上」に戻しても「得意」が候補に残ります');
   }
   $('input').value += '。';
   $('input').dispatchEvent(new Event('input', { bubbles: true }));
