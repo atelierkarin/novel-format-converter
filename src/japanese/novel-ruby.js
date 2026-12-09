@@ -12,7 +12,7 @@ export function novelWordReason(unit, grade, data) {
   if (data.commonWords?.has(surface) || data.commonWords?.has(basic)) return null;
   if (unit.pos_detail_1 === '固有名詞') return { source: 'proper-noun' };
   const table = data.frequency;
-  if (!table) return null;
+  if (!table || (!grade.matches && grade.unknown.length === 0)) return null;
   const frequency = table.words.get(basic) ?? table.words.get(surface);
   return frequency <= table.threshold ? { source: 'frequency', frequency } : null;
 }

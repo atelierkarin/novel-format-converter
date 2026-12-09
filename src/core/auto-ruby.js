@@ -128,7 +128,7 @@ export function analyzeRuby(text, source, options, tokenize) {
         const entry = matched?.entry;
         const surface = entry?.surface ?? unit.surface_form;
         const sourceType = matched?.sourceType ?? 'tokenizer';
-        const grade = classifyKanji(surface, options.levels, options.threshold);
+        const grade = classifyKanji(surface, options.levels, novel ? '2' : options.threshold);
         const start = origin + unit.start;
         if (novel) {
           const reason = entry ? { source: entry.reason ?? sourceType } : novelWordReason(unit, grade, novel);

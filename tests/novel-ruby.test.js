@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { analyzeRuby, applyRuby, selectNormalRubyCandidates } from '../src/core/auto-ruby.js';
 import { parseNovelFrequency, parseNovelReadings } from '../src/japanese/novel-ruby.js';
 
-const words = /嬉しかっ|咆哮|睦言|日常|根茎|由々しき|人気|特異|[^\s]/gu;
+const words = /嬉しかっ|咆哮|睦言|日常|根茎|由々しき|人気|特異|得意げ?|平易|複雑|[^\s]/gu;
 const lexicon = {
   嬉しかっ: { basic_form: '嬉しい', reading: 'ウレシカッ' },
   咆哮: { reading: 'ホウコウ' },
@@ -13,6 +13,10 @@ const lexicon = {
   林: { reading: 'ハヤシ', pos_detail_1: '固有名詞' },
   床: { reading: 'ユカ' },
   人気: { reading: 'ニンキ' },
+  得意: { reading: 'トクイ' },
+  得意げ: { reading: 'トクイゲ' },
+  平易: { reading: 'ヘイイ' },
+  複雑: { reading: 'フクザツ' },
   昂: { reading: 'ノボル', pos_detail_1: '固有名詞' },
   睦言: { word_type: 'UNKNOWN' }
 };
@@ -44,6 +48,20 @@ test('頻度を根拠に候補を出し、読みの資料を併記する', () =>
   assert.deepEqual(candidates[0].readingSources, ['kanaemi', 'wordnet']);
   const classic = analyzeRuby(text, 'pixiv', { ...options, mode: 'grade' }, tokenize);
   assert.ok(classic.candidates.some(c => c.base === '嬉'));
+});
+
+test('低頻度でも準2級以下の字だけなら除外し、2級の字を含む語は候補に残す', () => {
+  const trial = {
+    ...options,
+    levels: { grades: { 得: '6', 意: '8', 平: 'pre2', 易: '5', 複: 'pre2', 雑: '2' } },
+    novel: { frequency: { threshold: 3, words: new Map([['得意', 2.7], ['平易', 2.7], ['複雑', 2.7]]) } }
+  };
+  const { candidates } = analyzeRuby('得意 平易 複雑', 'pixiv', trial, tokenize);
+  assert.deepEqual(candidates.map(c => [c.base, c.source, c.selected]), [['複雑', 'frequency', true]]);
+
+  const dictionary = [{ surface: '得意', reading: 'とくい', action: 'ruby' }];
+  const authored = analyzeRuby('得意', 'pixiv', { ...trial, dictionary }, tokenize);
+  assert.deepEqual(authored.candidates.map(c => [c.base, c.source, c.selected]), [['得意', 'dictionary', true]]);
 });
 
 test('分割された専門語と送り仮名を扱い、作者辞書と保護範囲を優先する', () => {
@@ -112,12 +130,13 @@ test('正常候補の一括選択は手動の付け替えを優先する', () =>
 test('同梱データ3種で根拠のある候補を出し、頻度がなければ専門語の判定を続ける', () => {
   const read = filename => JSON.parse(readFileSync(new URL(`../assets/data/${filename}`, import.meta.url), 'utf8'));
   const bundled = { ...parseNovelReadings(read('novel-readings.json')), frequency: parseNovelFrequency(read('novel-wordfreq.json')) };
-  const text = '咆哮 林床';
-  const normal = analyzeRuby(text, 'pixiv', { ...options, novel: bundled }, tokenize);
+  const bundledOptions = { ...options, levels: read('kanji-levels.json'), novel: bundled };
+  const text = '得意げ 咆哮 林床';
+  const normal = analyzeRuby(text, 'pixiv', bundledOptions, tokenize);
   assert.deepEqual(normal.candidates.map(candidate => [candidate.base, candidate.source, candidate.readingSources]), [
     ['咆哮', 'frequency', ['kanaemi', 'wordnet']], ['林床', 'specialty', ['kanaemi']]
   ]);
-  const noFrequency = analyzeRuby(text, 'pixiv', { ...options, novel: { ...bundled, frequency: null } }, tokenize);
+  const noFrequency = analyzeRuby(text, 'pixiv', { ...bundledOptions, novel: { ...bundled, frequency: null } }, tokenize);
   assert.deepEqual(noFrequency.candidates.map(candidate => candidate.base), ['林床']);
 });
 
