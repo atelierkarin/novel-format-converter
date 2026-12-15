@@ -29,6 +29,7 @@ export function setupAutoRuby({ input, publish, invalidateResult }) {
   let levels = null, candidates = [], snapshot = null, worker = null, running = false, requestId = 0, page = 0;
   const hiddenWords = new Set();
   const status = $('ruby-status'), container = $('ruby-candidates');
+  const exportButton = $('ruby-export');
   const source = $('ruby-source'), target = $('ruby-target');
   const analyze = $('ruby-analyze'), cancel = $('ruby-cancel');
   const mode = $('ruby-mode'), occurrence = $('ruby-occurrence');
@@ -37,6 +38,12 @@ export function setupAutoRuby({ input, publish, invalidateResult }) {
   const chapterForm = $('ruby-chapter-form'), chapterLine = $('ruby-chapter-line'), chapterList = $('ruby-chapter-list');
   const chapterLines = new Set();
   let chapterText = null, chapterSource = null;
+  const isVisible = candidate => !hiddenWords.has(candidate.base);
+  const visible = () => candidates.filter(isVisible);
+
+  function updateExportAvailability() {
+    if (exportButton) exportButton.disabled = !candidates.some(candidate => candidate.selected && isVisible(candidate));
+  }
 
   function renderSettingsSummary() {
     if (!settingsSummary) return;
@@ -66,6 +73,7 @@ export function setupAutoRuby({ input, publish, invalidateResult }) {
     if (worker && running) { worker.terminate(); worker = null; }
     setRunning(false);
     snapshot = null; candidates = []; page = 0; container.replaceChildren();
+    updateExportAvailability();
     $('ruby-apply').disabled = $('ruby-select').disabled = true;
     $('ruby-review').hidden = $('ruby-pagination').hidden = true;
     $('ruby-prev').disabled = $('ruby-next').disabled = true; $('ruby-page').textContent = '';
@@ -170,14 +178,19 @@ export function setupAutoRuby({ input, publish, invalidateResult }) {
         hidden.append(restore);
       }
     }
-    const visibleCandidates = candidates.filter(candidate => !hiddenWords.has(candidate.base));
+    const visibleCandidates = visible();
+    updateExportAvailability();
     const totalPages = Math.max(1, Math.ceil(visibleCandidates.length / PAGE_SIZE));
     page = Math.min(page, totalPages - 1);
     for (const candidate of visibleCandidates.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)) {
       const card = document.createElement('div'); card.className = 'ruby-candidate';
       const controls = document.createElement('div'); controls.className = 'ruby-candidate-controls';
       const chooseLabel = document.createElement('label'), checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.checked = candidate.selected;
-      checkbox.addEventListener('change', () => { candidate.selected = checkbox.checked; invalidateResult(); });
+      checkbox.addEventListener('change', () => {
+        candidate.selected = checkbox.checked;
+        updateExportAvailability();
+        invalidateResult();
+      });
       chooseLabel.append(checkbox, document.createTextNode(`選択: ${candidate.base}`));
       const readLabel = document.createElement('label'), reading = document.createElement('input'); reading.type = 'text'; reading.value = candidate.reading ?? ''; reading.setAttribute('aria-label', `${candidate.base} の読み`);
       reading.addEventListener('input', () => { candidate.reading = reading.value; updateDetails(); invalidateResult(); });
@@ -233,11 +246,36 @@ export function setupAutoRuby({ input, publish, invalidateResult }) {
   }
   $('ruby-prev').addEventListener('click', () => { page--; render(); });
   $('ruby-next').addEventListener('click', () => { page++; render(); });
-  const visible = () => candidates.filter(candidate => !hiddenWords.has(candidate.base));
   $('ruby-select').addEventListener('click', () => {
     if (!snapshot) return;
     selectNormalRubyCandidates(snapshot.text, snapshot.source, visible(), snapshot.options);
     invalidateResult(); render();
+  });
+  exportButton?.addEventListener('click', () => {
+    if (!snapshot || snapshot.text !== input.value) return;
+    const entries = new Map();
+    for (const candidate of visible()) {
+      if (!candidate.selected) continue;
+      const { base } = candidate;
+      const reading = candidate.reading ?? '';
+      entries.set(JSON.stringify([base, reading]), { base, reading });
+    }
+    if (!entries.size) return;
+
+    let url;
+    try {
+      const json = JSON.stringify([...entries.values()], null, 2);
+      url = URL.createObjectURL(new Blob([json], { type: 'application/json;charset=utf-8' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'ruby-candidates.json';
+      link.click();
+      status.textContent = `ルビ候補を ${entries.size}件、JSON で書き出します。`;
+    } catch {
+      status.textContent = 'ルビ候補を書き出せませんでした。もう一度お試しください。';
+    } finally {
+      if (url) setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
   });
   cancel.addEventListener('click', () => { invalidate(); status.textContent = '解析をキャンセルしました。'; });
   analyze.addEventListener('click', () => {

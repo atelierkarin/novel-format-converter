@@ -123,6 +123,79 @@ try {
   if ($('output').value !== '｜咆哮《ほうこう》。咆哮。') throw new Error('再表示後の選択が復元されません');
   $('input').value += 'x'; $('input').dispatchEvent(new Event('input', { bubbles: true }));
   if (!$('ruby-apply').disabled || !$('copy').disabled) throw new Error('古い結果が無効になっていません');
+  const exportButton = $('ruby-export');
+  if (!exportButton?.disabled) throw new Error('候補が無効なときに JSON 書き出しが利用できます');
+  const exportDraft = '咆哮。'.repeat(31) + '躊躇。薔薇。';
+  $('input').value = exportDraft;
+  $('input').dispatchEvent(new Event('input', { bubbles: true }));
+  await analyze();
+  const selections = () => [...$('ruby-candidates').querySelectorAll('input[type=checkbox]')];
+  selections()[0].click();
+  $('ruby-next').click();
+  for (const checkbox of selections().filter(checkbox => checkbox.checked)) checkbox.click();
+  if (!exportButton.disabled) throw new Error('全ページで未選択でも JSON 書き出しが利用できます');
+  $('ruby-select').click();
+  if (exportButton.disabled) throw new Error('正常候補の選択で JSON 書き出しが有効になりません');
+  const findCard = base => [...$('ruby-candidates').children].find(card => card.querySelector('mark').textContent === base);
+  const setReading = (card, value) => {
+    const field = card.querySelector('input[type=text]');
+    field.value = value;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const later = findCard('咆哮');
+  const emptyReading = findCard('躊躇');
+  const hiddenCard = findCard('薔薇');
+  if (!later || !emptyReading || !hiddenCard) throw new Error('2 ページ目に書き出しテストの候補がありません');
+  later.querySelector('input[type=checkbox]').click();
+  setReading(later, 'ホウコウ');
+  setReading(emptyReading, '');
+  const hiddenSelection = hiddenCard.querySelector('input[type=checkbox]');
+  if (!hiddenSelection.checked) hiddenSelection.click();
+  hiddenCard.querySelector('[data-hide-ruby]').click();
+  $('ruby-prev').click();
+  selections()[1].click(); // 1 ページ目で同一表記・同一読みを複数選択する。
+  setReading($('ruby-candidates').children[2], '未選択の読み');
+  const panelBounds = $('panel-ruby').getBoundingClientRect();
+  const exportBounds = exportButton.getBoundingClientRect();
+  if (!exportBounds.width || exportBounds.left < panelBounds.left || exportBounds.right > panelBounds.right) {
+    throw new Error('狭い画面で JSON 書き出しボタンが収まりません');
+  }
+  const exportWindow = frame.contentWindow;
+  const anchor = exportWindow.HTMLAnchorElement.prototype;
+  const originalClick = anchor.click;
+  let download;
+  const expectDownload = async entries => {
+    download = null;
+    exportButton.click();
+    if (!download || download.filename !== 'ruby-candidates.json') throw new Error('JSON ダウンロードを開始できません');
+    const response = await download.response;
+    if (!response.headers.get('Content-Type')?.startsWith('application/json') ||
+        JSON.stringify(await response.json()) !== JSON.stringify(entries)) {
+      throw new Error('JSON に選択・編集した表記と読みが正しく含まれていません');
+    }
+  };
+  const expectedEntries = [
+    { base: '咆哮', reading: 'ほうこう' }, { base: '咆哮', reading: 'ホウコウ' }, { base: '躊躇', reading: '' }
+  ];
+  const beforeExport = $('output').value;
+  try {
+    anchor.click = function () { download = { filename: this.download, response: exportWindow.fetch(this.href) }; };
+    await expectDownload(expectedEntries);
+    doc.querySelector('[data-restore-ruby]').click();
+    await expectDownload([...expectedEntries, { base: '薔薇', reading: 'ばら' }]);
+    if (!$('ruby-status').textContent.includes('4件') || $('input').value !== exportDraft || $('output').value !== beforeExport || !$('copy').disabled) {
+      throw new Error('書き出しの件数、原稿、結果またはコピーの状態が不正です');
+    }
+    anchor.click = function () { throw new Error('test'); };
+    exportButton.click();
+    if (!$('ruby-status').textContent.includes('書き出せません') || exportButton.disabled) {
+      throw new Error('ダウンロードの開始に失敗したときに案内・再試行できません');
+    }
+  } finally {
+    anchor.click = originalClick;
+  }
+  change('ruby-target');
+  if (!exportButton.disabled) throw new Error('設定変更後に古い候補を JSON で書き出せます');
   const timings = [];
   for (const count of [10000, 50000]) {
     $('input').value = ('咆哮。'.repeat(20) + '\n').repeat(Math.ceil(count / 61)).slice(0, count);
@@ -340,6 +413,6 @@ try {
   if (restored('input').value || restored('output').value || !restored('copy').disabled || restored('panel-ruby').hidden) {
     throw new Error('ルビタブから共有のクリアを使えません');
   }
-  result.textContent = `PASS: タブと共有結果・両形式のルビ・小説向けと3資料・診断・コピー失敗・無効化・キャンセル・辞書管理 / ${timings.join(' / ')}`;
+  result.textContent = `PASS: タブと共有結果・両形式のルビ・小説向けと3資料・診断・コピー失敗・無効化・キャンセル・辞書管理・候補 JSON 書き出し / ${timings.join(' / ')}`;
 } catch (error) { result.textContent = `FAIL: ${error.message}`; }
 </script>
