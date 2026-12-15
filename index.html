@@ -132,7 +132,11 @@
       </div>
     </details>
     <p id="ruby-status" role="status"></p>
-    <div class="actions" id="ruby-review" hidden><button id="ruby-select" type="button" disabled>正常候補を選択</button><button class="primary-action" id="ruby-apply" type="button" disabled>選択した候補を適用</button></div>
+    <div class="actions" id="ruby-review" hidden>
+      <button id="ruby-select" type="button" disabled>正常候補を選択</button>
+      <button class="primary-action" id="ruby-apply" type="button" disabled>選択した候補を適用</button>
+      <button id="ruby-export" type="button" disabled>選択した候補を JSON で書き出す</button>
+    </div>
     <div id="ruby-hidden" aria-label="非表示にした表記"></div>
     <div id="ruby-candidates"></div>
     <div class="actions" id="ruby-pagination" hidden><button id="ruby-prev" type="button" disabled>前へ</button><span id="ruby-page"></span><button id="ruby-next" type="button" disabled>次へ</button></div>
@@ -174,7 +178,7 @@
   } else {
     status.textContent = '変換機能を読み込んでいます。';
     try {
-      await import('./src/app.js?v=1.3-preview.3');
+      await import('./src/app.js?v=1.4.0');
       for (const button of document.querySelectorAll('[data-requires-app]')) button.disabled = false;
     } catch {
       status.textContent = '変換機能を読み込めませんでした。ページを再読み込みしてください。';
