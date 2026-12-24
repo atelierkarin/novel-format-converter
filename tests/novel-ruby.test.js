@@ -149,3 +149,45 @@ test('破損した試作用辞書データを拒否する', () => {
   assert.throws(() => parseNovelReadings({ glossary: [null], references: [], commonWords: [] }), /語彙データ/);
   assert.throws(() => parseNovelReadings({ glossary: [], references: [['咆哮', 'ほうこう']], commonWords: [] }), /語彙データ/);
 });
+
+test('文脈辞書は照合範囲と親文字の範囲を分け、独自辞書と既存記法を優先する', () => {
+  const sources = ['kanjipedia'];
+  const contexts = [
+    { pattern: '夜の帳', base: '帳', baseOffset: 2, reading: 'とばり', sources },
+    { pattern: '至難の業', base: '業', baseOffset: 3, reading: 'わざ', sources },
+    { pattern: '露わに', base: '露', baseOffset: 0, reading: 'あら', sources }
+  ];
+  const novel = parseNovelReadings({ contexts, glossary: [], references: [], commonWords: [] });
+  const settings = { ...options, novel };
+  const tokenize = text => Array.from(text.matchAll(/手帳|業務|わに|[^\s]/gu), ([surface_form]) => ({ surface_form }));
+  const text = '😀手帳、夜の帳。\r\n至難の業、業務。露わに。夜の《《帳》》。夜の\r\n帳。';
+  const { candidates } = analyzeRuby(text, 'kakuyomu', settings, tokenize);
+  assert.deepEqual(candidates.map(c => [c.base, c.reading, c.source]), [
+    ['帳', 'とばり', 'context'], ['業', 'わざ', 'context'], ['露', 'あら', 'context']
+  ]);
+  assert.equal(candidates[0].start, text.indexOf('帳。'));
+  assert.equal(applyRuby(text, text, 'kakuyomu', candidates, settings).text,
+    '😀手帳、夜の｜帳《とばり》。\r\n至難の｜業《わざ》、業務。｜露《あら》わに。夜の《《帳》》。夜の\r\n帳。');
+  const dictionary = [{ surface: '帳', reading: 'ちょう', action: 'ruby' }, { surface: '至', action: 'exclude' }];
+  const authored = analyzeRuby('夜の帳。至難の業。', 'pixiv', { ...settings, dictionary }, tokenize);
+  assert.deepEqual(authored.candidates.map(c => [c.reading, c.source]), [['ちょう', 'dictionary']]);
+});
+
+test('文脈辞書の重複は長い照合を優先し、破損時も他の語彙を利用できる', () => {
+  const sources = ['kanjipedia'];
+  const contexts = [
+    { pattern: '夜の帳', base: '帳', baseOffset: 2, reading: 'とばり', sources },
+    { pattern: '帳が下りた', base: '帳', baseOffset: 0, reading: 'ちょう', sources }
+  ];
+  const data = { glossary: [{ surface: '根茎', reading: 'こんけい', reason: 'specialty', sources }], references: [], commonWords: [] };
+  const novel = parseNovelReadings({ ...data, contexts });
+  const { candidates } = analyzeRuby('夜の帳が下りた。', 'pixiv', { ...options, novel }, tokenize);
+  assert.deepEqual(candidates.map(c => c.reading), ['ちょう']);
+  for (const invalidContexts of [null, [undefined], [contexts[0], contexts[0]], [{ ...contexts[0], baseOffset: 1 }]]) {
+    const novel = parseNovelReadings({ ...data, contexts: invalidContexts });
+    assert.equal(novel.contextDataInvalid, true);
+    assert.deepEqual(novel.contexts, []);
+    const { candidates } = analyzeRuby('根茎 夜の帳', 'pixiv', { ...options, novel }, tokenize);
+    assert.deepEqual(candidates.map(c => c.base), ['根茎']);
+  }
+});

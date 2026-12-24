@@ -15,8 +15,8 @@ try {
   const doc = frame.contentDocument, $ = id => doc.getElementById(id);
   await waitForApp(doc);
   const change = id => $(id).dispatchEvent(new Event('change', { bubbles: true }));
-  const analyze = async () => {
-    $('ruby-analyze').click();
+  const analyze = async (button = 'ruby-analyze') => {
+    $(button).click();
     for (let i = 0; i < 1200 && !$('ruby-status').textContent.includes('読みを確認'); i++) {
       if ($('ruby-status').textContent.includes('失敗')) throw new Error($('ruby-status').textContent);
       await wait(50);
@@ -43,6 +43,19 @@ try {
       throw new Error(`閉じた抽出設定に「${values.join('・')}」が収まりません`);
     }
   };
+  if ($('ruby-mode').value !== 'novel' || $('ruby-mode').selectedOptions[0].textContent !== '小説向け' ||
+      $('ruby-novel-settings').hidden || !$('ruby-grade-settings').hidden) {
+    throw new Error('「小説向け」が初期モードとして表示されません');
+  }
+  expectSettingsSummary('低頻度語 準2級以上', '章内の初出のみ', '熟字訓なし');
+  $('input').value = '格子戸を開けた。';
+  $('input').dispatchEvent(new Event('input', { bubbles: true }));
+  await analyze();
+  $('ruby-apply').click();
+  if ($('output').value !== '[[rb:格子戸 > こうしど]]を開けた。') {
+    throw new Error('初期モードで小説向け辞書の候補を適用できません');
+  }
+  $('ruby-mode').value = 'grade'; change('ruby-mode');
   expectSettingsSummary('準1級以上', '初出のみ自動選択', '級未登録字を表示', '熟字訓なし');
   extractionSettings.open = true;
   $('ruby-threshold').value = '4'; change('ruby-threshold');
@@ -69,7 +82,7 @@ try {
   $('input').dispatchEvent(new Event('input', { bubbles: true }));
   await analyze();
   $('ruby-apply').click();
-  if ($('output').value !== '[[rb:咆哮 > ほうこう]]。') throw new Error('初期設定で Pixiv 形式のままルビを付けられません');
+  if ($('output').value !== '[[rb:咆哮 > ほうこう]]。') throw new Error('漢検級で Pixiv 形式のままルビを付けられません');
   $('ruby-source').value = 'kakuyomu'; change('ruby-source');
   if (!$('ruby-apply').disabled || !$('copy').disabled) throw new Error('ルビの形式変更後も古い候補や結果が利用できます');
   $('input').value = '｜月《つき》。咆哮。';
@@ -196,17 +209,96 @@ try {
   }
   change('ruby-target');
   if (!exportButton.disabled) throw new Error('設定変更後に古い候補を JSON で書き出せます');
+
+  const attachFile = (control, content, name) => {
+    const browser = frame.contentWindow;
+    const input = browser.document.getElementById(control);
+    const transfer = new browser.DataTransfer();
+    transfer.items.add(new browser.File([content], name));
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  $('ruby-proposals').open = true;
+  const proposalBox = $('ruby-proposals').getBoundingClientRect();
+  for (const control of $('ruby-proposals').querySelectorAll('textarea, input, button')) {
+    const box = control.getBoundingClientRect();
+    if (!box.width || box.left < proposalBox.left || box.right > proposalBox.right + 1) {
+      throw new Error('狭い画面で提案 JSON の操作欄が収まりません');
+    }
+  }
+  const proposalDraft = '明日。明日。紙を拭いた。[[rb:明日 > あした]]。';
+  $('input').value = proposalDraft;
+  $('input').dispatchEvent(new Event('input', { bubbles: true }));
+  const pasteProposals = value => {
+    $('ruby-proposal-text').value = value;
+    $('ruby-proposal-form').querySelector('button[type=submit]').click();
+  };
+  const proposalJSON = JSON.stringify([
+    { base: '明日', reading: 'あす' }, { base: '明日', reading: 'あした' },
+    { base: '拭', reading: 'ぬぐ' }, { base: '車前子', reading: 'しゃぜんし' }
+  ]);
+  pasteProposals(proposalJSON);
+  if (!$('ruby-proposal-status').textContent.includes('3表記') || !$('ruby-proposal-status').textContent.includes('1件')) {
+    throw new Error('読み込んだ提案数と確認が必要な表記数が表示されません');
+  }
+  await analyze('ruby-proposal-analyze');
+  const proposalCards = [...$('ruby-candidates').children];
+  if (proposalCards.length !== 3 || !$('ruby-select').disabled || !selections().every(checkbox => !checkbox.checked) ||
+      !$('ruby-proposal-unmatched-words').textContent.includes('車前子') || $('ruby-proposal-unmatched').hidden) {
+    throw new Error('提案の候補、未選択、または該当しない表記の表示が不正です');
+  }
+  selections()[0].click();
+  $('ruby-apply').click();
+  if (!$('copy').disabled || !$('ruby-status').textContent.includes('適用できません')) throw new Error('読みを決定していない提案を適用できました');
+  for (const [index, reading] of ['あす', 'あした'].entries()) {
+    const choices = proposalCards[index].querySelector('select');
+    choices.value = reading;
+    choices.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  selections()[1].click();
+  selections()[2].click();
+  $('ruby-apply').click();
+  const proposalOutput = '｜明日《あす》。｜明日《あした》。紙を｜拭《ぬぐ》いた。｜明日《あした》。';
+  if ($('output').value !== proposalOutput || $('input').value !== proposalDraft || $('copy').disabled) {
+    throw new Error('出現ごとの提案読みを選択して適用できません');
+  }
+  try {
+    anchor.click = function () { download = { filename: this.download, response: exportWindow.fetch(this.href) }; };
+    await expectDownload(JSON.parse(proposalJSON).slice(0, 3));
+  } finally { anchor.click = originalClick; }
+  pasteProposals('[{"base":"壊れた"}]');
+  if (!$('ruby-proposal-status').textContent.includes('1 件目') || $('output').value !== proposalOutput || $('copy').disabled) {
+    throw new Error('不正な貼り付けによって読み込み済みの提案や結果が失われました');
+  }
+  attachFile('ruby-proposal-file', new Uint8Array([0xff]), '提案.json');
+  for (let i = 0; i < 100 && !$('ruby-proposal-status').textContent.includes('UTF-8'); i++) await wait(20);
+  if (!$('ruby-proposal-status').textContent.includes('UTF-8') || $('copy').disabled) {
+    throw new Error('不正な UTF-8 を拒否して既存結果を保持できません');
+  }
+  attachFile('ruby-proposal-file', `\uFEFF${proposalJSON}`, '提案.json');
+  for (let i = 0; i < 100 && !$('ruby-proposal-status').textContent.includes('読み込みました'); i++) await wait(20);
+  if (!$('ruby-proposal-status').textContent.includes('読み込みました') || !$('ruby-apply').disabled || !$('copy').disabled) {
+    throw new Error('提案ファイルを読み込んだ後に古い候補と結果を無効にできません');
+  }
+  $('ruby-proposal-analyze').click();
+  $('ruby-proposal-clear').click();
+  await wait(100);
+  if ($('ruby-candidates').children.length || !$('ruby-proposal-analyze').disabled || doc.activeElement !== $('ruby-proposal-text')) {
+    throw new Error('提案解除後に古い解析が反映されるか、フォーカスが戻りません');
+  }
+  $('ruby-proposals').open = false;
+
   const timings = [];
+  $('ruby-mode').value = 'novel'; change('ruby-mode');
   for (const count of [10000, 50000]) {
     $('input').value = ('咆哮。'.repeat(20) + '\n').repeat(Math.ceil(count / 61)).slice(0, count);
     $('input').dispatchEvent(new Event('input', { bubbles: true }));
-    const start = performance.now(); $('ruby-analyze').click();
-    for (let i = 0; i < 1200 && !$('ruby-status').textContent.includes('読みを確認'); i++) {
-      if ($('ruby-status').textContent.includes('失敗')) throw new Error($('ruby-status').textContent);
-      await wait(50);
-    }
-    if (!$('ruby-status').textContent.includes('読みを確認')) throw new Error(`${count}字の解析がタイムアウト`);
-    timings.push(`${count}字 ${(performance.now() - start).toFixed(0)}ms`);
+    $('ruby-analyze').click(); $('ruby-cancel').click();
+    const start = performance.now();
+    await analyze();
+    const warm = performance.now();
+    await analyze();
+    timings.push(`${count}字 初回 ${(warm - start).toFixed(0)}ms・再解析 ${(performance.now() - warm).toFixed(0)}ms`);
   }
   $('ruby-mode').value = 'novel'; change('ruby-mode');
   expectSettingsSummary('準2級以上', '章内の初出のみ', '熟字訓なし');
@@ -217,7 +309,8 @@ try {
   }
   $('ruby-source').value = 'kakuyomu'; change('ruby-source');
   $('ruby-target').value = ''; change('ruby-target');
-  const novelText = '嬉しかった。得意げな顔をした。林床と根茎。咆哮。\n咆哮。由々しき事態。';
+  const novelText = '嬉しかった。得意げな顔をした。林床と根茎。咆哮。\n咆哮。由々しき事態。' +
+    '手帳を閉じると夜の帳が下りた。至難の業だ。業務に戻る。驚きを露わにした。負ぶさっている。琥珀色の光。';
   $('input').value = novelText;
   $('input').dispatchEvent(new Event('input', { bubbles: true }));
   $('ruby-chapter-line').value = '2';
@@ -235,7 +328,9 @@ try {
   $('ruby-apply').click();
   if (!$('output').value.includes('｜林床《りんしょう》') ||
       !$('output').value.includes('｜咆哮《ほうこう》。\n｜咆哮《ほうこう》') ||
-      !$('output').value.includes('｜由々《ゆゆ》しき') || $('input').value !== novelText) {
+      !$('output').value.includes('｜由々《ゆゆ》しき') || $('input').value !== novelText ||
+      !['手帳を閉じると夜の｜帳《とばり》', '至難の｜業《わざ》', '｜露《あら》わに', '｜負《お》ぶさって', '｜琥珀色《こはくいろ》']
+        .every(value => $('output').value.includes(value))) {
     throw new Error(`小説向けの適用または章内の初出が不正: ${$('output').value}`);
   }
   novelThreshold.value = 'none'; change('ruby-novel-threshold');
@@ -313,22 +408,53 @@ try {
     throw new Error('辞書編集後の無効化または既定のメモリ保持が正しくありません');
   }
 
-  const importFile = (content, name) => {
-    const transfer = new browser.DataTransfer();
-    transfer.items.add(new browser.File([content], name));
-    $('ruby-dictionary').files = transfer.files;
-    change('ruby-dictionary');
-  };
+  const importFile = (content, name) => attachFile('ruby-dictionary', content, name);
   const waitForImport = async expected => {
     for (let i = 0; i < 100 && !$('ruby-dictionary-status').textContent.includes(expected); i++) await wait(20);
     if (!$('ruby-dictionary-status').textContent.includes(expected)) throw new Error($('ruby-dictionary-status').textContent);
   };
-  importFile('surface,reading,action\n咆哮,,exclude\n', '除外.csv');
-  await waitForImport('読み込みました');
+  importFile('surface,reading,action\n咆哮,,exclude\n銀河,ぎんが,ruby\n', '除外.csv');
+  await waitForImport('このブラウザに保存しました');
+  if (!$('ruby-dictionary-save-local').checked || !browser.localStorage.getItem(storageKey)?.includes('咆哮')) {
+    throw new Error('最初の辞書ファイルが自動保存されません');
+  }
   $('ruby-entry-filter').value = 'exclude'; change('ruby-entry-filter');
   if (!$('ruby-entry-list').textContent.includes('咆哮')) throw new Error('除外リストが表示されません');
+
+  const entrySection = $('ruby-entry-list-section');
+  const entrySummary = entrySection.querySelector('summary');
+  entrySummary.click();
+  if (entrySection.open || $('ruby-entry-list').checkVisibility() || !$('ruby-entry-surface').checkVisibility() ||
+      !entrySummary.textContent.includes('2 件')) {
+    throw new Error(`登録一覧の折りたたみまたは件数の表示が不正です（開状態 ${entrySection.open}、見出し ${entrySummary.textContent}）`);
+  }
+  const savedDictionary = () => JSON.parse(browser.localStorage.getItem(storageKey)).dictionaries.find(item => item.name === '除外');
+  const waitForSavedEntry = async (surface, reading, action) => {
+    const matches = () => savedDictionary()?.entries.some(entry => entry.surface === surface && entry.reading === reading && entry.action === action);
+    for (let i = 0; i < 100 && !matches(); i++) await wait(20);
+    if (!matches()) throw new Error('更新した登録が自動保存されません');
+  };
+  importFile('surface,reading,action\n銀河,あまのがわ,ruby\n星屑,ほしくず,ruby\n', '除外.csv');
+  await waitForSavedEntry('銀河', 'あまのがわ', 'ruby');
+  if ($('ruby-dictionary-select').options.length !== 2 || entrySection.open || !entrySummary.textContent.includes('3 件') ||
+      !savedDictionary().entries.some(entry => entry.surface === '咆哮' && entry.action === 'exclude')) {
+    throw new Error('同名ファイルの取り込みで、登録の保持または一覧の表示を維持できません');
+  }
+  $('ruby-dictionary-destination').value = 'current';
+  importFile('{"schemaVersion":1,"entries":[{"surface":"星屑","reading":"","action":"exclude"}]}', '別名.json');
+  await waitForSavedEntry('星屑', '', 'exclude');
+  const beforeConflict = browser.localStorage.getItem(storageKey);
+  importFile('{"schemaVersion":1,"entries":[{"surface":"時雨","reading":"ときあめ","action":"ruby"}]}', '更新競合.json');
+  await waitForImport('「更新競合.json」を読み込めませんでした');
+  if (!$('ruby-dictionary-status').textContent.includes('有効な辞書間で競合') ||
+      beforeConflict !== browser.localStorage.getItem(storageKey) || entrySection.open) {
+    throw new Error('競合する更新が保存されたか、折りたたみが解除されました');
+  }
+  entrySummary.click();
+  if (!entrySection.open || !$('ruby-entry-list').textContent.includes('星屑')) throw new Error('更新後の登録一覧を開けません');
+  $('ruby-dictionary-destination').value = 'match';
   importFile('{"schemaVersion":1,"entries":[{"surface":"時雨","reading":"ときあめ","action":"ruby"}]}', '競合.json');
-  await waitForImport('競合');
+  await waitForImport('「競合.json」を読み込めませんでした');
   if ($('ruby-dictionary-select').options.length !== 2 || !$('ruby-entry-list').textContent.includes('咆哮')) {
     throw new Error('読込エラーで既存辞書が変わりました');
   }
@@ -366,6 +492,24 @@ try {
     throw new Error('編集中の辞書の CSV・JSON を書き出せません');
   }
 
+  const realArrayBuffer = browser.File.prototype.arrayBuffer;
+  let finishRead;
+  browser.File.prototype.arrayBuffer = function () {
+    const file = this;
+    return new Promise(resolve => { finishRead = () => resolve(realArrayBuffer.call(file)); });
+  };
+  importFile('surface,reading,action\n砂時計,すなどけい,ruby\n', '読み込み中.csv');
+  browser.File.prototype.arrayBuffer = realArrayBuffer;
+  $('ruby-dictionary-save-local').click();
+  await waitForImport('保存データを消去しました');
+  finishRead();
+  await waitForImport('読み込み中.csv を読み込みました');
+  if (browser.localStorage.getItem(storageKey) !== null || $('ruby-dictionary-save-local').checked) {
+    throw new Error('保存解除後に進行中だった辞書取り込みが保存を復活させました');
+  }
+  $('ruby-dictionary-enabled').click();
+  $('ruby-dictionary-select').value = '0'; change('ruby-dictionary-select');
+
   const realSetItem = browser.Storage.prototype.setItem;
   browser.Storage.prototype.setItem = () => { throw new browser.DOMException('test', 'QuotaExceededError'); };
   $('ruby-dictionary-save-local').click();
@@ -385,9 +529,19 @@ try {
   const restored = id => frame.contentDocument.getElementById(id);
   restored('tab-ruby').click();
   if (!restored('ruby-dictionary-save-local').checked || !restored('ruby-entry-list').textContent.includes('シグレノヨミ') ||
-      restored('ruby-dictionary-select').options.length !== 2 || restored('input').value !== '') {
+      restored('ruby-dictionary-select').options.length !== 3 ||
+      !restored('ruby-dictionary-select').options[2].textContent.includes('無効') ||
+      restored('input').value !== '' || !restored('ruby-proposal-analyze').disabled) {
     throw new Error('保存辞書の復元または原稿の非保存が正しくありません');
   }
+  restored('ruby-dictionary-select').value = '1';
+  restored('ruby-dictionary-select').dispatchEvent(new Event('change', { bubbles: true }));
+  const restoredEntries = restored('ruby-entry-list').textContent;
+  if (!['咆哮（除外）', '銀河 → あまのがわ', '星屑（除外）'].every(entry => restoredEntries.includes(entry))) {
+    throw new Error('再読み込み後に更新と既存登録が復元されません');
+  }
+  restored('ruby-dictionary-select').value = '0';
+  restored('ruby-dictionary-select').dispatchEvent(new Event('change', { bubbles: true }));
   const peer = document.createElement('iframe');
   peer.hidden = true;
   peer.src = '../index.html?dictionary-peer';
@@ -413,6 +567,72 @@ try {
   if (restored('input').value || restored('output').value || !restored('copy').disabled || restored('panel-ruby').hidden) {
     throw new Error('ルビタブから共有のクリアを使えません');
   }
-  result.textContent = `PASS: タブと共有結果・両形式のルビ・小説向けと3資料・診断・コピー失敗・無効化・キャンセル・辞書管理・候補 JSON 書き出し / ${timings.join(' / ')}`;
+  peer.remove();
+
+  const previousStorage = { schemaVersion: 1, dictionaries: [
+    { name: 'マイ辞書', enabled: true, entries: [] },
+    { name: '保存済み専用', enabled: true, entries: [{ surface: '雲海', reading: 'うんかい', action: 'ruby' }] }
+  ] };
+  localStorage.setItem(storageKey, JSON.stringify(previousStorage));
+  const directEditReload = new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
+  frame.src = '../index.html?dictionary-direct-edit';
+  await directEditReload;
+  await waitForApp(frame.contentDocument);
+  restored('tab-ruby').click();
+  restored('ruby-dictionaries').open = true;
+  if (restored('ruby-dictionary-select').value !== '1' || restored('ruby-dictionary-load-local').disabled ||
+      !restored('ruby-entry-list').textContent.includes('雲海 → うんかい')) {
+    throw new Error('空の辞書の後ろにある保存済み辞書が、起動時に登録一覧へ表示されません');
+  }
+  restored('ruby-entry-list').querySelector('button').click();
+  restored('ruby-entry-reading').value = 'うんかいのよみ';
+  restored('ruby-entry-save').click();
+  restored('ruby-entry-surface').value = '朝霧';
+  restored('ruby-entry-reading').value = 'あさぎり';
+  restored('ruby-entry-save').click();
+  const readLocalDictionaries = () => JSON.parse(localStorage.getItem(storageKey));
+  const directEditSaved = () => {
+    const { entries } = readLocalDictionaries().dictionaries[1];
+    return entries.some(entry => entry.surface === '雲海' && entry.reading === 'うんかいのよみ') &&
+      entries.some(entry => entry.surface === '朝霧' && entry.reading === 'あさぎり');
+  };
+  for (let i = 0; i < 100 && !directEditSaved(); i++) await wait(20);
+  if (!directEditSaved()) throw new Error('ファイルを選ばずに更新・登録した内容が自動保存されません');
+
+  const latest = readLocalDictionaries();
+  latest.dictionaries[1].entries.push({ surface: '木立', reading: 'こだち', action: 'ruby' });
+  localStorage.setItem(storageKey, JSON.stringify(latest));
+  for (let i = 0; i < 100 && !restored('ruby-dictionary-status').textContent.includes('別のタブ'); i++) await wait(20);
+  restored('ruby-entry-list-section').open = false;
+  restored('ruby-entry-surface').value = '書きかけの単語';
+  let prompted = false;
+  frame.contentWindow.confirm = () => { prompted = true; return false; };
+  restored('ruby-dictionary-load-local').click();
+  if (!prompted || restored('ruby-entry-surface').value !== '書きかけの単語' || restored('ruby-entry-list-section').open) {
+    throw new Error('保存した辞書の読み込みを取り消しても編集中の単語が保持されません');
+  }
+  frame.contentWindow.confirm = () => true;
+  restored('ruby-dictionary-load-local').click();
+  if (!restored('ruby-dictionary-save-local').checked || !restored('ruby-entry-list-section').open ||
+      !restored('ruby-entry-list').textContent.includes('木立 → こだち')) {
+    throw new Error('保存した辞書をページの再読み込みなしで登録一覧に反映できません');
+  }
+
+  localStorage.setItem(storageKey, '{broken');
+  const corruptReload = new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
+  frame.src = '../index.html?dictionary-corrupt';
+  await corruptReload;
+  await waitForApp(frame.contentDocument);
+  if (!restored('ruby-dictionary-status').textContent.includes('読み込めません')) throw new Error('破損した保存辞書が案内されません');
+  attachFile('ruby-dictionary', 'surface,reading,action\n星屑,ほしくず,ruby\n', '復旧用.csv');
+  for (let i = 0; i < 100 && !restored('ruby-dictionary-status').textContent.includes('復旧用.csv'); i++) await wait(20);
+  if (!restored('ruby-entry-list').textContent.includes('星屑') || restored('ruby-dictionary-save-local').checked ||
+      localStorage.getItem(storageKey) !== '{broken') {
+    throw new Error('保存辞書の破損後にメモリで辞書を使えないか、破損データが自動上書きされました');
+  }
+  restored('ruby-dictionary-clear-local').click();
+  for (let i = 0; i < 100 && localStorage.getItem(storageKey) !== null; i++) await wait(20);
+  if (localStorage.getItem(storageKey) !== null) throw new Error('破損した辞書の保存データを消去できません');
+  result.textContent = `PASS: タブと共有結果・両形式のルビ・文脈辞書・診断・コピー失敗・キャンセル・保存済み辞書の直接編集と読み込み・登録一覧の折りたたみ・提案 JSON 往復 / ${timings.join(' / ')}`;
 } catch (error) { result.textContent = `FAIL: ${error.message}`; }
 </script>

@@ -14,40 +14,61 @@ export function setupDictionaryManager(onChange) {
   const name = $('ruby-dictionary-name');
   const enabled = $('ruby-dictionary-enabled');
   const saveLocal = $('ruby-dictionary-save-local');
+  const loadLocal = $('ruby-dictionary-load-local');
   const clearLocal = $('ruby-dictionary-clear-local');
+  const saveNote = $('ruby-dictionary-save-note');
   const entryForm = $('ruby-entry-form');
   const surface = $('ruby-entry-surface');
   const action = $('ruby-entry-action');
   const reading = $('ruby-entry-reading');
   const filter = $('ruby-entry-filter');
   const list = $('ruby-entry-list');
+  const listSection = $('ruby-entry-list-section');
+  const entryCount = $('ruby-entry-count');
+  const importDestination = $('ruby-dictionary-destination');
   let dictionaries = [emptyDictionary()];
   let selected = 0;
   let editing = null;
   let page = 0;
   let importId = 0;
   let savedSnapshot = null;
+  let savedDictionaries = dictionaries;
   let hasSavedData = false;
   let saving = false;
   let storageBusy = false;
+  let autoSaveOnImport = Boolean(saveNote);
+  let storageRevision = 0;
 
   try {
     savedSnapshot = readStorage();
     hasSavedData = savedSnapshot !== null;
-    if (savedSnapshot !== null) {
-      const restored = parseSavedDictionaries(savedSnapshot);
-      if (restored.length) dictionaries = restored;
-      saving = true;
-    }
+    if (hasSavedData) useSavedDictionaries(parseSavedDictionaries(savedSnapshot), savedSnapshot);
   } catch {
+    if (hasSavedData) autoSaveOnImport = false;
     status.textContent = 'このブラウザに保存した辞書を読み込めませんでした。';
   }
   let entries = combineUserDictionaries(dictionaries);
 
+  function useSavedDictionaries(restored, snapshot) {
+    const currentName = dictionaries[selected].name;
+    dictionaries = restored.length ? restored : [emptyDictionary()];
+    const previous = dictionaries.findIndex(dictionary => dictionary.name === currentName && dictionary.entries.length);
+    selected = previous >= 0 ? previous : Math.max(0, dictionaries.findIndex(dictionary => dictionary.entries.length));
+    savedSnapshot = snapshot;
+    savedDictionaries = dictionaries;
+    hasSavedData = saving = true;
+    status.textContent = '保存した辞書を読み込みました。登録一覧から編集できます。';
+  }
+
   function syncStorageControls() {
     saveLocal.checked = saving;
     saveLocal.disabled = storageBusy;
+    if (loadLocal) loadLocal.disabled = storageBusy || !hasSavedData;
     clearLocal.disabled = storageBusy || !hasSavedData;
+    if (!saveNote) return;
+    if (saving) saveNote.textContent = '辞書の変更はこのブラウザに自動保存されます。';
+    else if (autoSaveOnImport) saveNote.textContent = '辞書ファイルを読み込むと、このブラウザへの自動保存を開始します。';
+    else saveNote.textContent = '自動保存は停止中です。保存する場合はチェックを入れてください。';
   }
 
   function readStorage() {
@@ -60,12 +81,14 @@ export function setupDictionaryManager(onChange) {
     return Promise.resolve().then(update);
   }
 
-  function updateStorage(value, enable = false) {
+  function updateStorage(value) {
     const current = readStorage();
     hasSavedData = current !== null;
-    if (value !== null && current !== savedSnapshot && !(enable && current === null)) {
+    if (value !== null && current !== savedSnapshot) {
       saving = false;
-      throw new Error('別のタブで保存データが変更されました。現在の辞書を書き出し、ページを開き直してください。');
+      autoSaveOnImport = false;
+      const nextStep = current === null ? '' : '「保存した辞書を読み込む」でブラウザの保存内容を表示できます。';
+      throw new Error(`別のタブで保存データが変更されました。${nextStep}`);
     }
     try {
       if (value === null) localStorage.removeItem(STORAGE_KEY);
@@ -74,19 +97,20 @@ export function setupDictionaryManager(onChange) {
       throw new Error('ブラウザの辞書保存を更新できません。');
     }
     savedSnapshot = value;
+    savedDictionaries = value === null ? null : dictionaries;
     hasSavedData = value !== null;
   }
 
-  function saveDictionaries(enable) {
-    updateStorage(JSON.stringify({ schemaVersion: 1, dictionaries }), enable);
+  function saveDictionaries() {
+    updateStorage(JSON.stringify({ schemaVersion: 1, dictionaries }));
   }
 
   async function saveChanges(message) {
     try {
-      await withStorageLock(() => { if (saving) saveDictionaries(false); });
+      await withStorageLock(() => { if (saving) saveDictionaries(); });
     } catch (error) {
       if (status.textContent === message) {
-        status.textContent = `${message} ${error.message} 変更はこのページに保持しています。`;
+        status.textContent = `${message} ${error.message} 変更はこのページに保持しています。必要に応じて JSON または CSV で書き出してください。`;
       }
     }
     syncStorageControls();
@@ -104,6 +128,13 @@ export function setupDictionaryManager(onChange) {
     $('ruby-entry-new').hidden = $('ruby-entry-delete').hidden = true;
   }
 
+  function hasUnsubmittedEdits() {
+    const current = dictionaries[selected];
+    const entry = current.entries.find(word => word.surface === editing);
+    return name.value !== current.name || surface.value !== (entry?.surface ?? '') ||
+      reading.value !== (entry?.reading ?? '') || action.value !== (entry?.action ?? 'ruby');
+  }
+
   function editEntry(entry) {
     editing = entry.surface;
     surface.value = entry.surface;
@@ -116,7 +147,9 @@ export function setupDictionaryManager(onChange) {
   }
 
   function renderEntries() {
-    const visible = dictionaries[selected].entries.filter(entry => filter.value === 'all' || entry.action === filter.value);
+    const words = dictionaries[selected].entries;
+    if (entryCount) entryCount.textContent = `（${words.length} 件）`;
+    const visible = words.filter(entry => filter.value === 'all' || entry.action === filter.value);
     const pages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
     page = Math.min(page, pages - 1);
     list.replaceChildren();
@@ -181,18 +214,28 @@ export function setupDictionaryManager(onChange) {
     commit([...dictionaries, dictionary], dictionaries.length, message);
   }
 
-  async function changeStorage(keep) {
+  async function changeStorage(keep, automatic = false) {
+    const revision = ++storageRevision;
+    if (!keep) {
+      saving = false;
+      autoSaveOnImport = false;
+    }
     storageBusy = true;
     syncStorageControls();
     try {
-      await withStorageLock(() => {
-        if (keep) saveDictionaries(true);
+      const updated = await withStorageLock(() => {
+        if (keep && revision !== storageRevision) return false;
+        if (keep) saveDictionaries();
         else updateStorage(null);
         saving = keep;
+        return true;
       });
-      status.textContent = keep ? '独自辞書をこのブラウザに保存しました。' : '保存データを消去しました。辞書はこのページで引き続き使えます。';
+      if (updated && (revision === storageRevision || !keep)) {
+        const message = keep ? '独自辞書をこのブラウザに保存しました。' : '保存データを消去しました。辞書はこのページで引き続き使えます。';
+        status.textContent = automatic ? `${status.textContent} ${message}` : message;
+      }
     } catch (error) {
-      status.textContent = error.message || 'ブラウザの辞書保存を更新できません。';
+      status.textContent = `${error.message || 'ブラウザの辞書保存を更新できません。'} 辞書はこのページに保持しています。必要に応じて JSON または CSV で書き出してください。`;
     }
     storageBusy = false;
     syncStorageControls();
@@ -203,10 +246,12 @@ export function setupDictionaryManager(onChange) {
     try {
       const latest = readStorage();
       hasSavedData = latest !== null;
-      if (latest !== savedSnapshot) {
+      if (latest !== savedSnapshot || (event.key === STORAGE_KEY && event.newValue !== savedSnapshot)) {
+        storageRevision++;
         saving = false;
+        autoSaveOnImport = false;
         status.textContent = hasSavedData
-          ? '別のタブで保存データが更新されました。このページの辞書は引き続き使えます。'
+          ? '別のタブで保存データが更新されました。「保存した辞書を読み込む」で反映できます。'
           : '別のタブで保存データが消去されました。このページの辞書は引き続き使えます。';
       }
       syncStorageControls();
@@ -259,6 +304,8 @@ export function setupDictionaryManager(onChange) {
     if (!file) return;
     event.target.value = '';
     const id = ++importId;
+    const destination = importDestination?.value ?? 'new';
+    const updateTarget = destination === 'current' ? dictionaries[selected] : null;
     try {
       if (file.size > MAX_DICTIONARY_BYTES) throw new Error('辞書は 2 MiB 以下にしてください。');
       const extension = file.name.match(/\.(json|csv)$/iu);
@@ -269,9 +316,29 @@ export function setupDictionaryManager(onChange) {
       const parser = extension[1].toLowerCase() === 'csv' ? parseUserDictionaryCsv : parseUserDictionary;
       const { entries: words } = parser(text);
       const label = file.name.slice(0, extension.index).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/gu, '').trim();
-      addDictionary(label || '読み込んだ辞書', words, `${file.name} を読み込みました（${words.length} 件）。`);
+      const dictionaryName = Array.from(label || '読み込んだ辞書').slice(0, 100).join('').trim();
+      let index = -1;
+      if (updateTarget) {
+        index = dictionaries.indexOf(updateTarget);
+        if (index < 0) throw new Error('取り込み中に対象の辞書が変更されました。辞書を選び直して再度読み込んでください。');
+      } else if (destination === 'match' && label) {
+        index = dictionaries.findIndex(dictionary => dictionary.name === dictionaryName);
+      }
+      if (index < 0) {
+        addDictionary(dictionaryName, words, `${file.name} を読み込みました（${words.length} 件）。`);
+      } else {
+        const target = dictionaries[index];
+        const merged = new Map(target.entries.map(entry => [entry.surface, entry]));
+        for (const word of words) merged.set(word.surface, word);
+        const updated = validateDictionaryEntries([...merged.values()]);
+        serializeUserDictionary(updated, 'csv');
+        const next = dictionaries.slice();
+        next[index] = { ...target, entries: updated };
+        commit(next, index, `「${target.name}」を更新しました（${file.name} の ${words.length} 件を反映）。`);
+      }
+      if (autoSaveOnImport && !hasSavedData && !saving && !storageBusy) void changeStorage(true, true);
     } catch (error) {
-      if (id === importId) status.textContent = `読み込めませんでした。 ${error.message} 以前の辞書は保持しています。`;
+      if (id === importId) status.textContent = `「${file.name}」を読み込めませんでした。 ${error.message} 以前の辞書は保持しています。`;
     }
   });
 
@@ -294,6 +361,32 @@ export function setupDictionaryManager(onChange) {
     });
   }
   saveLocal.addEventListener('change', () => changeStorage(saveLocal.checked));
+  loadLocal?.addEventListener('click', () => {
+    try {
+      const snapshot = readStorage();
+      hasSavedData = snapshot !== null;
+      if (snapshot === null) {
+        status.textContent = 'このブラウザに保存された辞書はありません。';
+      } else {
+        const restored = parseSavedDictionaries(snapshot);
+        if ((dictionaries !== savedDictionaries || hasUnsubmittedEdits()) &&
+            !window.confirm('保存した辞書を読み込むと、このページの未保存の変更は失われます。読み込みますか？')) return;
+        const changed = snapshot !== savedSnapshot || dictionaries !== savedDictionaries;
+        importId++;
+        useSavedDictionaries(restored, snapshot);
+        entries = combineUserDictionaries(dictionaries);
+        filter.value = 'all';
+        page = 0;
+        if (listSection) listSection.open = true;
+        renderDictionary();
+        if (changed) onChange();
+      }
+    } catch {
+      status.textContent = 'このブラウザに保存した辞書を読み込めませんでした。現在の辞書は保持しています。';
+    } finally {
+      syncStorageControls();
+    }
+  });
   clearLocal.addEventListener('click', async () => {
     await changeStorage(false);
     saveLocal.focus();
