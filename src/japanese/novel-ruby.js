@@ -1,4 +1,10 @@
 import { alignRuby, toHiragana } from './ruby-alignment.js';
+import { isRubyField, validate } from '../core/validate.js?v=1.5.0';
+
+const READING_SOURCES = new Set(['kanaemi', 'wordnet', 'ipadic', 'daijisen', 'kanjipedia']);
+const isReading = reading => typeof reading === 'string' && /^[ぁ-ゖァ-ヶー]+$/u.test(reading);
+const hasSources = sources => Array.isArray(sources) && sources.length > 0 &&
+  sources.every(source => READING_SOURCES.has(source));
 
 export function readingComparisonKey(reading) {
   const wideKana = reading.replace(/[\uFF66-\uFF9F]+/gu, kana => kana.normalize('NFKC'));
@@ -64,13 +70,25 @@ export function parseNovelFrequency(data) {
   return { threshold: data.threshold, words };
 }
 
+function parseNovelContexts(entries) {
+  if (!Array.isArray(entries)) throw new Error('文脈辞書の形式が不正です。');
+  const patterns = new Set();
+  return entries.map(entry => {
+    const { pattern, base, baseOffset, reading, sources } = entry ?? {};
+    if (!isRubyField(pattern) || patterns.has(pattern) || !isRubyField(base) || !isReading(reading) ||
+        !Number.isSafeInteger(baseOffset) || baseOffset < 0 || !pattern.startsWith(base, baseOffset) ||
+        !hasSources(sources) || validate({ kind: 'ruby', base, reading })) {
+      throw new Error('文脈辞書に不正な項目があります。');
+    }
+    patterns.add(pattern);
+    return { surface: pattern, base, baseOffset, reading, sources };
+  });
+}
+
 export function parseNovelReadings(data) {
   const error = () => new Error('語彙データの形式が不正です。');
   if (!Array.isArray(data?.glossary) || !Array.isArray(data.references) || !Array.isArray(data.commonWords)) throw error();
   const isWord = word => typeof word === 'string' && word.length > 0 && !/\s|[\[\]《》｜|<>\u0000-\u001f\u007f-\u009f]/u.test(word);
-  const isReading = reading => typeof reading === 'string' && /^[ぁ-ゖァ-ヶー]+$/u.test(reading);
-  const hasSources = sources => Array.isArray(sources) && sources.length > 0 &&
-    sources.every(source => source === 'kanaemi' || source === 'wordnet');
 
   const surfaces = new Set();
   for (const entry of data.glossary) {
@@ -94,5 +112,10 @@ export function parseNovelReadings(data) {
     readings.set(surface, choices.map(choice => ({ ...choice, reading: readingComparisonKey(choice.reading) })));
   }
   if (data.commonWords.some(word => !isWord(word))) throw error();
-  return { glossary: data.glossary, readings, commonWords: new Set(data.commonWords) };
+  const result = { glossary: data.glossary, readings, commonWords: new Set(data.commonWords), contexts: [] };
+  if (data.contexts !== undefined) {
+    try { result.contexts = parseNovelContexts(data.contexts); }
+    catch { result.contextDataInvalid = true; }
+  }
+  return result;
 }

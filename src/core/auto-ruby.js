@@ -1,9 +1,9 @@
 import { parsePixiv } from '../formats/pixiv.js';
 import { parseKakuyomu } from '../formats/kakuyomu.js';
-import { validate } from './validate.js';
+import { isRubyField, validate } from './validate.js?v=1.5.0';
 import { classifyKanji } from '../japanese/kanji-level.js';
 import { alignRuby, toHiragana } from '../japanese/ruby-alignment.js';
-import { novelReading, novelWordReason, readingComparisonKey } from '../japanese/novel-ruby.js?v=1.3-preview.2';
+import { novelReading, novelWordReason, readingComparisonKey } from '../japanese/novel-ruby.js?v=1.5.0';
 import { chapterAt, chapterStarts } from './ruby-chapters.js';
 
 function parseSource(text, source) {
@@ -27,6 +27,19 @@ function indexDictionary(entries) {
   return index;
 }
 
+function indexBySurfaceLength(entries) {
+  const index = new Map();
+  for (const entry of entries) {
+    const { surface } = entry;
+    const initial = surface[0];
+    if (!index.has(initial)) index.set(initial, new Map());
+    const byLength = index.get(initial);
+    if (!byLength.has(surface.length)) byLength.set(surface.length, new Map());
+    byLength.get(surface.length).set(surface, entry);
+  }
+  return index;
+}
+
 function matchDictionaries(raw, units, exclusions, dictionaries) {
   const ends = new Map(units.map((unit, index) => [unit.end, index + 1]));
   const occupied = new Uint8Array(units.length);
@@ -40,6 +53,40 @@ function matchDictionaries(raw, units, exclusions, dictionaries) {
       }
     }
     return null;
+  }
+
+  function matchLongest(index, sourceType) {
+    const proposals = sourceType === 'proposal';
+    const hits = [];
+    for (const [startIndex, unit] of units.entries()) {
+      const { start } = unit;
+      const author = proposals && matches.get(startIndex);
+      for (const [length, bySurface] of index.get(raw[start]) ?? []) {
+        const end = start + length;
+        if (end > raw.length) continue;
+        const entry = bySurface.get(raw.slice(start, end));
+        if (!entry) continue;
+        let endIndex = ends.get(end);
+        if (endIndex === undefined && proposals && end < unit.end && unit.reading &&
+            unit.reading !== '*' && unit.word_type !== 'UNKNOWN') {
+          const aligned = alignRuby(unit.surface_form, unit.reading);
+          if (!aligned.ambiguous && aligned.base === entry.surface) endIndex = startIndex + 1;
+        }
+        if (endIndex === undefined) continue;
+        if (author?.entry?.surface === entry.surface && author.sourceType === 'dictionary') {
+          // Keep the author's reading for this same range and attach the alternatives.
+          author.proposal = entry;
+        } else {
+          hits.push({ startIndex, endIndex, entry });
+        }
+      }
+    }
+    hits.sort((a, b) => b.entry.surface.length - a.entry.surface.length || a.startIndex - b.startIndex);
+    for (const { startIndex, endIndex, entry } of hits) {
+      if (occupied.subarray(startIndex, endIndex).some(Boolean)) continue;
+      occupied.fill(1, startIndex, endIndex);
+      matches.set(startIndex, { endIndex, entry, sourceType, proposal: proposals ? entry : undefined });
+    }
   }
 
   let excludedThrough = 0;
@@ -57,6 +104,10 @@ function matchDictionaries(raw, units, exclusions, dictionaries) {
   // Each lower-priority dictionary may only match within a gap left by the previous ones.
   for (const [index, sourceType] of dictionaries) {
     if (!index.size) continue;
+    if (sourceType === 'context' || sourceType === 'proposal') {
+      matchLongest(index, sourceType);
+      continue;
+    }
     let limit = 0;
     for (let i = 0; i < units.length;) {
       if (occupied[i]) { i++; continue; }
@@ -83,13 +134,19 @@ export function analyzeRuby(text, source, options, tokenize) {
   const threshold = novel ? (unrestricted ? '10' : novelThreshold) : options.threshold;
   const chapters = novel ? chapterStarts(text, tokens, options.chapterLines) : null;
   const candidates = [], warnings = [], seen = new Set();
+  const proposals = options.proposals;
+  const matchedProposals = new Set();
   const dictionary = options.dictionary ?? [];
   const exclusions = indexDictionary(dictionary.filter(entry => entry.action === 'exclude'));
   const dictionaries = [
-    [indexDictionary(dictionary.filter(entry => entry.action === 'ruby')), 'dictionary'],
+    [indexDictionary(dictionary.filter(entry => entry.action === 'ruby')), 'dictionary']
+  ];
+  if (proposals) dictionaries.push([indexBySurfaceLength(proposals), 'proposal']);
+  else dictionaries.push(
+    [indexBySurfaceLength(novel?.contexts ?? []), 'context'],
     [indexDictionary(novel?.glossary ?? []), 'glossary'],
     [indexDictionary(options.jukujikun ?? []), 'jukujikun']
-  ];
+  );
   const hasDictionaries = exclusions.size || dictionaries.some(([index]) => index.size);
   const groups = [];
   for (const token of tokens) {
@@ -128,11 +185,29 @@ export function analyzeRuby(text, source, options, tokenize) {
         const matched = matches?.get(i);
         i = matched?.endIndex ?? i + 1;
         if (matched && !matched.entry) continue;
+        if (proposals && !matched?.proposal) continue;
         const entry = matched?.entry;
         const surface = entry?.surface ?? unit.surface_form;
         const sourceType = matched?.sourceType ?? 'tokenizer';
-        const grade = classifyKanji(surface, options.levels, threshold);
-        const start = origin + unit.start;
+        const grade = classifyKanji(sourceType === 'context' ? entry.base : surface, options.levels, threshold);
+        const start = origin + unit.start + (entry?.baseOffset ?? 0);
+        if (proposals) {
+          const { surface: base, readings: proposedReadings } = matched.proposal;
+          const reading = entry.reading ?? (proposedReadings.length === 1 ? proposedReadings[0] : null);
+          const key = reading === null ? null : readingKey(chapter, base, reading);
+          const end = start + base.length;
+          const problems = [];
+          if (proposedReadings.length > 1 && reading === null) problems.push('PROPOSAL_ALTERNATIVES');
+          else if (reading === null) problems.push('UNKNOWN_READING');
+          candidates.push({
+            id: `${start}:${end}`, start, end, base, reading, grades: grade.grades, source: sourceType,
+            chapter, proposedReadings, warnings: problems, repeated: Boolean(options.firstOnly && key && seen.has(key)),
+            selected: false
+          });
+          if (key) seen.add(key);
+          matchedProposals.add(base);
+          continue;
+        }
         if (novel) {
           const reason = entry ? { source: entry.reason ?? sourceType } : novelWordReason(unit, grade, novel, unrestricted);
           if (!reason) continue;
@@ -165,7 +240,9 @@ export function analyzeRuby(text, source, options, tokenize) {
       }
     }
   }
-  return { candidates, warnings };
+  if (!proposals) return { candidates, warnings };
+  const unmatchedProposals = proposals.map(entry => entry.surface).filter(surface => !matchedProposals.has(surface));
+  return { candidates, warnings, unmatchedProposals };
 }
 
 function chapterOccurrences(text, tokens, options) {
@@ -181,6 +258,7 @@ function chapterOccurrences(text, tokens, options) {
 }
 
 export function selectNormalRubyCandidates(text, source, candidates, options) {
+  if (options.proposals) return;
   const firstInChapter = options.mode === 'novel' && options.firstOnly;
   if (!firstInChapter) {
     for (const candidate of candidates) {
@@ -221,7 +299,7 @@ export function applyRuby(text, snapshot, source, candidates, options = {}) {
     if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end <= start || end > text.length || text.slice(start, end) !== base) throw new Error('候補の原文位置が一致しません。');
     if (start < previousEnd) throw new Error('候補の範囲が重複しています。');
     if (!ranges.some(range => start >= range.start && end <= range.end)) throw new Error('保護された範囲には適用できません。');
-    if (typeof reading !== 'string' || !reading.trim() || reading !== reading.trim() || base !== base.trim() || /[\u0000-\u001f\u007f-\u009f\[\]《》｜|<>]/u.test(reading) || /[\u0000-\u001f\u007f-\u009f\[\]《》｜|<>]/u.test(base)) throw new Error('親文字または読みが不正です。');
+    if (!isRubyField(base) || !isRubyField(reading)) throw new Error('親文字または読みが不正です。');
     if (validate({ kind: 'ruby', base, reading })) throw new Error('ルビの文字数制限を超えています。');
     if (chapterLimit) {
       const key = chapterLimit.keyOf(candidate);

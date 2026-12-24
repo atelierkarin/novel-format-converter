@@ -30,8 +30,27 @@ GLOSSARY = [
     ('由々しき', 'special-reading', '由々', 'ゆゆしき'),
     ('嬌姿', 'difficult', '嬌姿', 'きょうし'),
 ]
+# Additional exact readings checked against the bundled IPADIC or the source below.
+CURATED_GLOSSARY = (
+    ('琥珀色', 'こはくいろ', 'daijisen'),
+    ('格子戸', 'こうしど', 'ipadic'),
+    ('唖然', 'あぜん', 'ipadic'),
+    ('忸怩', 'じくじ', 'ipadic'),
+    ('素性', 'すじょう', 'ipadic'),
+    ('真摯', 'しんし', 'ipadic'),
+    ('所詮', 'しょせん', 'ipadic'),
+)
+# Whole same-line literal, ruby base, UTF-16 offset, reading, reference.
+CONTEXTS = (
+    ('夜の帳', '帳', 2, 'とばり', 'kanjipedia'),
+    ('至難の業', '業', 3, 'わざ', 'kanjipedia'),
+    ('露わに', '露', 0, 'あら', 'kanjipedia'),
+    ('露わ', '露', 0, 'あら', 'kanjipedia'),
+    ('負ぶさる', '負', 0, 'お', 'daijisen'),
+    ('負ぶさっ', '負', 0, 'お', 'daijisen'),
+)
 REFERENCE_TERMS = ('咆哮', '睦言', '躊躇', '明日', '一日', '人気', '生物')
-COMMON_WORDS = ('嬉しい',)
+COMMON_WORDS = ('嬉しい', '閑静', '呈する', '呈す', '呆然', '呆然と')
 
 
 def load_source(directory, name):
@@ -125,6 +144,8 @@ def reading_data(kanaemi, wordnet, wordnet_license):
             raise ValueError(f'Cannot align {surface} ({full_reading})')
         reading = full_reading[:-len(suffix)] if suffix else full_reading
         glossary.append({'surface': surface, 'base': base, 'reading': reading, 'reason': reason, 'sources': attested})
+    glossary.extend({'surface': surface, 'base': surface, 'reading': reading, 'reason': 'difficult', 'sources': [source]}
+                    for surface, reading, source in CURATED_GLOSSARY)
 
     references = []
     for surface in REFERENCE_TERMS:
@@ -147,10 +168,17 @@ def reading_data(kanaemi, wordnet, wordnet_license):
                 'license': wordnet_license.decode('utf-8'),
                 'changes': 'Selected written forms and kana readings from matching WN-LMF lexical entries.',
             },
+            'ipadic': {'title': 'IPADIC 2.7.0', 'notice': '../vendor/kuromoji/NOTICE.md'},
+            'daijisen': {'title': '小学館 デジタル大辞泉', 'notice': '../../THIRD_PARTY_NOTICES.md#v150-context-and-glossary-references'},
+            'kanjipedia': {'title': '漢字ペディア', 'notice': '../../THIRD_PARTY_NOTICES.md#v150-context-and-glossary-references'},
         },
         'glossary': glossary,
         'references': references,
         'commonWords': COMMON_WORDS,
+        'contexts': [
+            {'pattern': pattern, 'base': base, 'baseOffset': offset, 'reading': reading, 'sources': [source]}
+            for pattern, base, offset, reading, source in CONTEXTS
+        ],
     }
 
 

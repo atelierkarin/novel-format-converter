@@ -33,10 +33,15 @@ summary { cursor: pointer; }
 .ruby-settings input[type="number"] { width: 6rem; max-width: 100%; }
 #ruby-chapter-list:empty { display: none; }
 #ruby-status:empty { margin: 0; }
+#ruby-proposal-text { display: block; min-height: 5rem; margin: .35rem 0; font-family: monospace; }
+#ruby-proposal-status:empty { margin: 0; }
+#ruby-proposal-unmatched-words, #ruby-proposal-status { overflow-wrap: anywhere; }
 #ruby-dictionaries { border: 1px solid #c7ced8; border-radius: .3rem; padding: .75rem; }
 #ruby-dictionaries summary { font-weight: 600; }
 #ruby-dictionaries :is(label, select, input) { min-width: 0; max-width: 100%; }
 #ruby-dictionaries :is(select, input) { box-sizing: border-box; }
+#ruby-entry-list-section { margin-top: .75rem; }
+#ruby-entry-count { color: #475468; font-size: .9rem; font-weight: 400; }
 .dictionary-controls { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin-top: .85rem; }
 .dictionary-controls label { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: 0; }
 .dictionary-entries { margin: .75rem 0; padding: 0; list-style: none; }
@@ -47,6 +52,7 @@ summary { cursor: pointer; }
 .ruby-candidate-controls { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
 .ruby-candidate-controls label { display: inline-flex; align-items: center; gap: .4rem; min-width: 0; max-width: 100%; }
 .ruby-candidate-controls input[type="text"] { box-sizing: border-box; min-width: 0; width: 11rem; }
+.ruby-candidate-controls select { min-width: 0; max-width: 100%; }
 .ruby-candidate-controls button { margin-left: auto; }
 .ruby-candidate p { margin: .5rem 0 0; }
 .ruby-candidate-details, .ruby-candidate-context { color: #475468; font-size: .9rem; }

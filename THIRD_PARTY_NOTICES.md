@@ -36,6 +36,13 @@
 ## Japanese WordNet 2.1 — trial novel mode
 
 - [Japanese WordNet 2.1](https://bond-lab.github.io/wnja/index.ja.html). © 2009–2011 NICT, 2012–2015 Francis Bond, 2016–2017 Francis Bond and Takayuki Kuribayashi, 2018–2020 Francis Bond, 2021–2026 Francis Bond and Takayuki Kuribayashi. See the [upstream release](https://github.com/bond-lab/wnja/releases/tag/v2.1) and the accompanying [Japanese WordNet license](assets/vendor/wordnet-ja/LICENSE.txt). Source `wnja-2.1.tar.xz` SHA-256: `e6f141db243a78c729f5ef29a0dd2bdf434087dae170ad49b01034f19d9ff584`.
-- The [adapted reading data](assets/data/novel-readings.json) identify these pairs with `wordnet`. We selected written forms and kana readings from matching lexical entries, combined kana variants for comparison, and included the WordNet license in the data metadata. Generated reading-data SHA-256: `d4f726d5897ad40a9f785d06fc6b582b19a555faac4f7ca99078f1b0d0ea77fa`.
+- The adapted reading data identify these pairs with `wordnet`. We selected written forms and kana readings from matching lexical entries, combined kana variants for comparison, and included the WordNet license in the data metadata. [Adapted reading data](assets/data/novel-readings.json)
+
+## v1.5.0 context and glossary references
+
+- Bundled IPADIC 2.7.0 provided readings for six glossary terms. Its redistribution terms accompany the bundled dictionary. [IPADIC notice](assets/vendor/kuromoji/NOTICE.md)
+- Shogakukan's Digital Daijisen was consulted for the readings of 琥珀色 and 負ぶさる. [琥珀色](https://kotobank.jp/word/%E7%90%A5%E7%8F%80%E8%89%B2-192768) · [負ぶさる](https://kotobank.jp/word/%E8%B2%A0%E3%81%B6%E3%81%95%E3%82%8B-454155)
+- The Japan Kanji Aptitude Testing Foundation's Kanjipedia was consulted for the readings of 帳, 業 and 露 in the registered phrases. [帳](https://www.kanjipedia.jp/kotoba/0000146700) · [業](https://www.kanjipedia.jp/sakuin/doukunigi/items/0007424500) · [露](https://www.kanjipedia.jp/kotoba/0007335300)
+- Generated reading-data SHA-256 is `a9d815d49b3a64839769a2a592257b023373ef963840699fae1774914fd60f21`. [Reading data](assets/data/novel-readings.json)
 
 To reproduce the two trial data files, put the three named archives in a local directory and run `python scripts/build-novel-ruby-data.py <source-directory>` with Python 3 and `msgpack`. The script verifies the source checksums and uses only local files. The browser uses the generated JSON files.

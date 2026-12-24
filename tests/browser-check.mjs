@@ -80,12 +80,33 @@ try {
     const tabFocus = await active();
     await key('Enter', 13, '\r');
     const enterFocus = await active();
+    await evaluate("document.querySelector('iframe').contentDocument.querySelector('#ruby-entry-list-section summary').focus()");
+    const listOpen = () => evaluate("document.querySelector('iframe').contentDocument.querySelector('#ruby-entry-list-section').open");
+    await key('Enter', 13, '\r');
+    const listClosed = !(await listOpen());
+    await key('Enter', 13, '\r');
+    const listReopened = await listOpen();
+    await evaluate("document.querySelector('iframe').contentDocument.querySelector('#ruby-proposals summary').focus()");
+    await key('Enter', 13, '\r');
+    await key('Tab', 9);
+    const proposalFocus = await active();
+    await evaluate(`{
+      const doc = document.querySelector('iframe').contentDocument;
+      doc.querySelector('#ruby-proposal-text').value = '[{"base":"星屑","reading":"ほしくず"}]';
+    }`);
+    await key('Tab', 9);
+    await key('Enter', 13, '\r');
+    const proposalLoaded = await evaluate("!document.querySelector('iframe').contentDocument.querySelector('#ruby-proposal-analyze').disabled");
     if (!(rubyTab && convertTab && lastTab && firstControl)) {
       message = 'FAIL: 矢印キー・End・Tab でタブを操作できません';
     } else if (!(expanded && collapsed)) {
       message = 'FAIL: Enter でルビの抽出設定を開閉できません';
     } else if (tabFocus !== 'ruby-dictionary-add' || enterFocus !== 'ruby-dictionary-name') {
       message = `FAIL: Tab と Enter で辞書を追加できません（${tabFocus} → ${enterFocus}）`;
+    } else if (!(listClosed && listReopened)) {
+      message = 'FAIL: Enter で登録一覧を開閉できません';
+    } else if (proposalFocus !== 'ruby-proposal-text' || !proposalLoaded) {
+      message = 'FAIL: Tab と Enter で提案 JSON を読み込めません';
     } else {
       message += ' / キーボード操作';
     }
@@ -181,7 +202,7 @@ try {
         }
         return state;
       };
-      await call('Network.setBlockedURLs', { urls: ['*/src/dictionary-ui.js'] });
+      await call('Network.setBlockedURLs', { urls: ['*/src/dictionary-ui.js*'] });
       const blockedNotice = '変換機能を読み込めませんでした';
       const fileNotice = 'HTTP';
       const cases = [
